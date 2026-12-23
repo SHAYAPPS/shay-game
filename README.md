@@ -2,6 +2,8 @@
 
 A stadium concert simulator that runs in the browser. Add your songs and playlists. Headliner learns each song first, then plays a whole show to it: light beams, lasers, pyro, stage screens, dancers, a singing crowd of 53,309 and a camera crew.
 
+**[Play it in your browser](https://shayapps.github.io/shay-game/)**
+
 ![The stage during a drop, with flames, lasers and beams](docs/stage.jpg)
 
 | | |

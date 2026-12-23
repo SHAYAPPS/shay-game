@@ -7,6 +7,7 @@ import { PALETTES } from './show/palettes';
 import { quietSignals } from './show/signals';
 import type { Cue, Look, ShowPlan } from './show/types';
 import { Rng } from './core/math';
+import { poseShot } from './camera/Director';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const world = new World(canvas);
@@ -39,10 +40,12 @@ function stageLook(l: Look, pal: number, p0: number, kind: Cue['kind']): ShowPla
 }
 
 function frame(shot: string, w: number, h: number, opt: any) {
-  const s = shots[shot];
+  const [cn, ck = '0.5', cs = '1', cr = '0.4'] = shot.startsWith('c:') ? shot.slice(2).split(',') : [];
+  const q = cn ? poseShot(cn, +ck, +cs, +cr) : null;
+  const s: Shot = q ? { pos: [q.x, q.y, q.z], look: [q.tx, q.ty, q.tz], fov: q.fov } : shots[shot];
   world.pipe.setQuality({ samples: opt.samples ?? 4, volDiv: opt.vol ?? 2, bloomLevels: 7 });
   world.renderer.setPixelRatio(1); world.renderer.setSize(w, h, false); world.pipe.resize(w, h);
-  world.cam.fov = s.fov; world.cam.aspect = w / h; world.cam.position.set(...s.pos); world.cam.lookAt(...s.look); world.cam.updateProjectionMatrix();
+  world.cam.fov = s.fov; world.cam.aspect = w / h; world.cam.position.set(...s.pos); world.cam.up.set(0, cn === 'top' ? 0 : 1, cn === 'top' ? -1 : 0); world.cam.lookAt(...s.look); if (q?.roll) world.cam.rotateZ(q.roll); world.cam.updateProjectionMatrix();
   const T = performance.now();
   world.draw(10);
   world.renderer.getContext().finish();

@@ -132,6 +132,7 @@ export class Performers {
   private readonly face = { value: new THREE.Vector4(0, 0, 0, 0) };
   private readonly dancers: THREE.Mesh;
   private readonly lift = new Float32Array(DANCERS);
+  private readonly sway = Array.from({ length: DANCERS }, () => [0, 0]);
   private readonly tmp = { a: new THREE.Vector3(), b: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3(), e: new THREE.Vector3(), x: new THREE.Vector3(), y: new THREE.Vector3(), z: new THREE.Vector3(), r: new THREE.Matrix4(), t: new THREE.Matrix4() };
 
   constructor() {
@@ -182,10 +183,13 @@ export class Performers {
             sp += shine;
           }
           else if((vS > 2.5 && vS < 3.5) || (vS > 4.5 && vS < 5.5)){
-            float k = hash11(vI*4.7); al = k < .5 ? vec3(.02,.014,.01) : k < .68 ? vec3(.42,.36,.26) : k < .84 ? vec3(.10,.045,.02) : mix(uLine.rgb, uLine2, .5)*.3+.02; sp = .5; gl = 34.; float s = texture(uNoise3, vec3(q.x*7.,q.y*.5,q.z*7.)).r; N = normalize(N+(s-.5)*.6); }
+            float k = hash11(vI*4.7); al = k < .5 ? vec3(.02,.014,.01) : k < .68 ? vec3(.42,.36,.26) : k < .84 ? vec3(.10,.045,.02) : mix(uLine.rgb, uLine2, .5)*.3+.02; sp = .5; gl = 34.;
+            // Strands, darker between them and at the roots.
+            float st = texture(uNoise3, vec3(q.x*3.1,q.y*.35,q.z*3.1)).r, s2 = texture(uNoise3, vec3(q.x*9.,q.y*.7,q.z*9.)).r; N = normalize(N + (vec3(st,s2,st*s2*2.)-.5)*1.1); al *= .25 + 1.9*st*s2*(1.+smoothstep(1.66,1.76,vO.y));
+          }
           else if(vS > 7.5){ al = vec3(.012); sp = 2.6; gl = 90.; }
           else {
-            vec3 f = q*vec3(1.2,.7,1.2); float e = .03; float n0 = texture(uNoise3,f).r; vec3 g = vec3(texture(uNoise3,f+vec3(e,0.,0.)).r, texture(uNoise3,f+vec3(0.,e,0.)).r, texture(uNoise3,f+vec3(0.,0.,e)).r)-n0; N = normalize(N-g*3.2);
+            vec3 f = q*vec3(1.7,.75,1.7); float e = .03; float n0 = texture(uNoise3,f).r; vec3 g = vec3(texture(uNoise3,f+vec3(e,0.,0.)).r, texture(uNoise3,f+vec3(0.,e,0.)).r, texture(uNoise3,f+vec3(0.,0.,e)).r)-n0; N = normalize(N-g*2.1);
             if(vI < .5) al = vS > 3.5 ? vec3(.015) : vec3(.075,.075,.085);
             else if(vS > 3.5) al = vO.y < .028 ? vec3(.62) : mix(vec3(.5), vec3(.06), step(.075,vO.y)*step(vO.z,.09));
             else {
@@ -198,7 +202,7 @@ export class Performers {
               if((vPart < .5 && vO.y < .978) || (vPart > 1.5 && vPart < 5.5 && vO.y < .902)) al *= .7+.6*step(.5,fract(atan(vB.z,vB.x)*9.));
             }
             // Light piping sewn into the costume.
-            vec3 b = normalize(vB); float w = 0.; float sd = vO.x < 0. ? -1. : 1.;
+            vec3 b = normalize(vB); float w = 0.; float sd = vPart > 6.5 ? (vPart < 8.5 ? 1. : -1.) : (vPart < 3.5 ? 1. : -1.);
             if(vPart > 1.5 && vPart < 5.5) w = led(b.z-.05, .20)*step(.3, b.x*sd);
             else if(vPart > 6.5) w = led(b.z, .15)*step(.3, b.x*sd)*step(.1,vO.y);
             else if(vPart < .5 && vI < .5){ float ch = abs(abs(vO.x)*.75 + 1.18 - vO.y); w = led(ch,.011)*step(vO.y,1.40) + led(vO.y-1.466,.009); w += led(vO.y - .986, .008); }
@@ -422,12 +426,12 @@ export class Performers {
         const row = i & 1;
         const scale = 0.98 + 0.1 * hash1(i * 7.1);
         this.solve(i + 1, o, u * 25 + Math.sign(u) * 2.2, y, -40.4 - row * 1.7 - 1.4 * Math.abs(u), -u * 0.22, scale);
-        // Averaged over a moment, so that the picture floats instead of copying every step.
-        const F = this.faces[i];
-        const near = F.y < -10 ? 1 : 1 - Math.exp(-dt * 3);
-        F.x += (u * 25 + Math.sign(u) * 2.2 + o.hip[0] - F.x) * near;
-        F.y += (y + (1.6 + o.hip[1] * 0.6) * scale - F.y) * near;
-        F.z = -40.4 - row * 1.7 - 1.4 * Math.abs(u);
+        // Rides the lift, but averages the steps, so that the picture floats instead of jerking.
+        const S = this.sway[i];
+        const near = 1 - Math.exp(-dt * 3);
+        S[0] += (o.hip[0] - S[0]) * near;
+        S[1] += (o.hip[1] - S[1]) * near;
+        this.faces[i].set(u * 25 + Math.sign(u) * 2.2 + S[0], y + (1.62 + S[1] * 0.8) * scale, -40.4 - row * 1.7 - 1.4 * Math.abs(u));
       }
     }
     this.tex.needsUpdate = true;

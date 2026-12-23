@@ -47,9 +47,9 @@ export class Imag {
           float b = 0., up = 1.08-u.y;
           for(int i=0; i<5; i++){ float f = float(i); float x = .02+.24*f + ((f-2.)*.16 + .30*sin(uTime*(.33+.05*f)+f*2.1))*up; float w = .010+.055*up; float d = (u.x-x)/w; b += exp(-d*d)*(.35+.65*u.y)*(.6+.4*sin(f*3.7+1.)); }
           c += uHazeCol*((.35+.65*u.y) + 2.3*b);
-          c /= 1.+.35*luma(c);
-          // Contrast and a darker rim, like a broadcast picture.
-          vec2 q = u-.5; return max(c*1.10-.022, 0.)*(1.-.85*dot(q,q));
+          // Exposed for the performers: flames and strobes must not burn them out.
+          c *= 1.25/(1.+.95*luma(c));
+          vec2 q = u-.5; return max(c*1.12-.022, 0.)*(1.-.85*dot(q,q));
         }
         void main(){
           vec2 u = vUv; vec3 c;
@@ -114,8 +114,8 @@ export class Imag {
         const f = perf.faces[Math.floor(((s * 7.3) % 1) * perf.faces.length)];
         const side = f.x > 0 ? 1 : -1;
         const close = (s * 23.7) % 1 < 0.45;
-        c.position.set(f.x * 0.86 + (t * 0.16 - 0.6) * side, f.y - (close ? 0.12 : 0.7), f.z + 7.4);
-        this.aim.set(f.x, f.y - (close ? 0.12 : 0.18), f.z);
+        c.position.set(f.x * 0.86 + (t * 0.16 - 0.6) * side, f.y - (close ? 0.12 : 0.6), f.z + 7.4);
+        this.aim.set(f.x, f.y - (close ? 0.1 : 0.14), f.z);
         c.fov = close ? 8.6 : 18.5;
       } else if (s < 0.2) {
         c.position.set(1.6 + t * 0.06, h.y - 0.1, -40.5);

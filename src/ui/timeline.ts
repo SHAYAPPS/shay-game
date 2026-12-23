@@ -5,6 +5,21 @@ import { css, readable } from './colour';
 import { clockText, h } from './dom';
 
 export const SECTION: Record<SectionKind, string> = { intro: 'Intro', verse: 'Verse', build: 'Build', drop: 'Drop', chorus: 'Chorus', break: 'Break', bridge: 'Bridge', outro: 'Outro' };
+export interface Part {
+  kind: SectionKind;
+  start: number;
+  end: number;
+}
+/** Neighbouring sections of the same kind read as one. */
+export function parts(m: SongMap): Part[] {
+  const out: Part[] = [];
+  for (const { kind, start, end } of m.sections) {
+    const last = out[out.length - 1];
+    if (last?.kind === kind) last.end = end;
+    else out.push({ kind, start, end });
+  }
+  return out;
+}
 const MARK: Partial<Record<FxKind, { name: string; colour: string }>> = {
   flame: { name: 'flames', colour: '#ff9a3d' },
   fireball: { name: 'fireballs', colour: '#ff9a3d' },
@@ -34,11 +49,16 @@ export class Timeline {
   private base: HTMLCanvasElement | null = null;
   private lit: HTMLCanvasElement | null = null;
   private colours: string[] = [];
+  private parts: Part[] = [];
   private grab: number | null = null;
   private over: number | null = null;
   private last = '';
   /** Grows from 0 to 1 when a newly learned song is drawn in. */
   private reveal = 1;
+  /** Following live sound: the last minute, newest on the right. */
+  private tail: { v: number; c: string }[] | null = null;
+  private tick = 0;
+  private peak = 0;
 
   constructor(private readonly seek: (t: number) => void) {
     this.el = h('div', { class: 'timeline', id: 'timeline', tabindex: '0', role: 'slider', 'aria-label': 'Position in the song', 'aria-valuemin': '0' }, this.canvas, this.tip);
@@ -47,13 +67,13 @@ export class Timeline {
       return clamp((e.clientX - r.left) / r.width, 0, 1) * this.duration;
     };
     this.el.addEventListener('pointerdown', (e) => {
-      if (!this.duration || e.button) return;
+      if (!this.duration || this.tail || e.button) return;
       this.el.setPointerCapture(e.pointerId);
       this.grab = at(e);
       this.hint(this.grab);
     });
     this.el.addEventListener('pointermove', (e) => {
-      if (!this.duration) return;
+      if (!this.duration || this.tail) return;
       if (this.grab !== null) this.grab = at(e);
       this.over = at(e);
       this.hint(this.over);
@@ -73,12 +93,46 @@ export class Timeline {
     this.tip.hidden = true;
   }
 
+  /** Live sound has no future to show, so draw where it has been. */
+  live(on: boolean) {
+    if (on === (this.tail !== null)) return;
+    this.tail = on ? [] : null;
+    this.el.classList.toggle('is-live', on);
+    this.el.tabIndex = on ? -1 : 0;
+    this.paint();
+  }
+  feed(level: number, colour: string, dt: number) {
+    if (!this.tail) return;
+    this.peak = Math.max(this.peak, level);
+    this.tick += dt;
+    if (this.tick < 0.12) return;
+    this.tick = 0;
+    this.tail.push({ v: this.peak, c: colour });
+    this.peak = 0;
+    const step = 4 * this.dpr;
+    const n = Math.floor(this.canvas.width / step);
+    if (this.tail.length > n) this.tail.splice(0, this.tail.length - n);
+    const g = this.canvas.getContext('2d')!;
+    const { width: W, height: H } = this.canvas;
+    const h0 = H - 29 * this.dpr;
+    g.clearRect(0, 0, W, H);
+    this.tail.forEach((q, i) => {
+      const x = W - (this.tail!.length - i) * step;
+      const y = Math.max(2 * this.dpr, q.v * h0);
+      g.fillStyle = q.c;
+      g.globalAlpha = 0.35 + 0.65 * (i / this.tail!.length) ** 2;
+      g.fillRect(x, H - 20 * this.dpr - y, step - 1.25 * this.dpr, y);
+    });
+    g.globalAlpha = 1;
+  }
+
   set(map: SongMap | null, plan: ShowPlan | null, duration: number) {
     if (map === this.map && plan === this.plan && duration === this.duration) return;
     if (map && map !== this.map) this.reveal = 0;
     this.map = map;
     this.plan = plan;
     this.duration = duration;
+    this.parts = map ? parts(map) : [];
     this.colours = map ? map.sections.map((_, i) => css(readable(plan?.cues.find((c) => c.section === i)?.pal.c[0] ?? [1, 1, 1], 0.34))) : [];
     this.el.setAttribute('aria-valuemax', String(Math.round(duration)));
     this.leave();
@@ -152,7 +206,7 @@ export class Timeline {
     g.font = '600 13px "Sofia Sans Variable", system-ui, sans-serif';
     g.textBaseline = 'alphabetic';
     let free = -1;
-    for (const q of map.sections) {
+    for (const q of this.parts) {
       const x = (q.start / D) * w;
       const z = (q.end / D) * w;
       const name = SECTION[q.kind];
@@ -185,7 +239,7 @@ export class Timeline {
 
   /** Every frame, but only touches the screen when something moved. */
   update(t: number, dt: number) {
-    if (!this.base || !this.lit || !this.w) return;
+    if (!this.base || !this.lit || !this.w || this.tail) return;
     if (this.reveal < 1) this.reveal = Math.min(1, this.reveal + dt / 0.9);
     const D = this.duration || 1;
     const now = this.grab ?? t;
@@ -218,7 +272,7 @@ export class Timeline {
 
   private hint(t: number) {
     const D = this.duration;
-    const s = this.map?.sections.find((q) => t >= q.start && t < q.end);
+    const s = this.parts.find((q) => t >= q.start && t < q.end);
     const near = [...new Set((this.plan?.fx ?? []).filter((f) => MARK[f.kind] && Math.abs(f.t - t) < D / 110).map((f) => MARK[f.kind]!.name))].slice(0, 3);
     const text = near.join(', ');
     this.tip.replaceChildren(h('b', null, s ? `${SECTION[s.kind]} ` : ''), clockText(t), text ? h('span', null, text[0].toUpperCase() + text.slice(1)) : '');

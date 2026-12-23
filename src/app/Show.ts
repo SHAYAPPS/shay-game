@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Engine, LEARN_LIMIT, type Player } from '../audio/engine';
-import { learn, study } from '../audio/learn';
+import { canStudyAhead, learn, study } from '../audio/learn';
 import { LiveEar } from '../audio/live';
 import type { SongMap } from '../audio/analysis/types';
 import { Director, type CamMode } from '../camera/Director';
@@ -71,6 +71,10 @@ export class Show {
   ear: LiveEar | null = null;
   /** The song that follows, if there is one. */
   upNext: Track | null = null;
+  /** New songs being learned in the background: how many are left. */
+  studying = 0;
+  /** What the person put on the main screen. */
+  wall: { name: string; stop: () => void } | null = null;
 
   /** Something the interface shows has changed. */
   onChange: () => void = () => {};
@@ -84,6 +88,8 @@ export class Show {
   private input: { stop: () => void } | null = null;
   private readonly ready = new Map<string, Promise<Ready>>();
   private readonly steps = new Map<string, Learning>();
+  private readonly homework: string[] = [];
+  private homeworkRuns = false;
   private turn = 0;
   private clock = 0;
   private end = 0;
@@ -244,6 +250,64 @@ export class Show {
     say(0.97, 'Designing the show');
     const plan = designShow(map, { seed: t.seed, art: t.colours ?? null });
     return { track: t, buffer, blob: null, map, plan, art };
+  }
+
+  /** Learn newly added songs one by one while the show goes on, so each is ready when its turn comes. */
+  studyAhead(tracks: Track[]) {
+    if (this.quality.software || (navigator.hardwareConcurrency || 2) < 4) return;
+    for (const t of tracks) if (!t.learned && !this.homework.includes(t.id)) this.homework.push(t.id);
+    void this.doHomework();
+  }
+  private async doHomework() {
+    if (this.homeworkRuns || !this.homework.length || !canStudyAhead()) return;
+    this.homeworkRuns = true;
+    while (this.homework.length) {
+      this.studying = this.homework.length;
+      this.onChange();
+      const t = this.library.tracks.get(this.homework.shift()!);
+      if (!t || t.learned || this.ready.has(t.id) || t.duration > LEARN_LIMIT) continue;
+      try {
+        const b = await this.engine.decode(await this.library.audio(t));
+        if (b.duration < LEARN_LIMIT) await this.library.keepMap(t, await learn(b, () => {}, true));
+      } catch {
+        // If the song really cannot be opened, that is said when it is played.
+      }
+      await wait(400);
+    }
+    this.studying = 0;
+    this.homeworkRuns = false;
+    this.onChange();
+  }
+
+  /** Put a picture or a video on the main screen for the whole show, or take it down again. */
+  async setWall(file: File | null) {
+    this.wall?.stop();
+    this.wall = null;
+    const s = this.world.screens;
+    s.setMedia(null, 1, 1, true);
+    if (file) {
+      const url = URL.createObjectURL(file);
+      if (file.type.startsWith('video/')) {
+        const v = document.createElement('video');
+        v.src = url;
+        v.muted = v.loop = v.playsInline = true;
+        await v.play();
+        const tex = new THREE.VideoTexture(v);
+        tex.colorSpace = THREE.NoColorSpace;
+        s.setMedia(tex, v.videoWidth, v.videoHeight, true);
+        this.wall = { name: file.name, stop: () => (v.pause(), v.removeAttribute('src'), tex.dispose(), URL.revokeObjectURL(url)) };
+      } else {
+        const pic = await createImageBitmap(file, { imageOrientation: 'flipY' }).finally(() => URL.revokeObjectURL(url));
+        const tex = new THREE.Texture(pic);
+        tex.flipY = false;
+        tex.generateMipmaps = true;
+        tex.minFilter = THREE.LinearMipmapLinearFilter;
+        tex.needsUpdate = true;
+        s.setMedia(tex, pic.width, pic.height, true);
+        this.wall = { name: file.name, stop: () => (tex.dispose(), pic.close()) };
+      }
+    }
+    this.onChange();
   }
 
   /** Learn the first song before anyone presses play, so the show can start at once. */

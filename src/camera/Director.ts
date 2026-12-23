@@ -169,6 +169,12 @@ export class Director {
   pinch(f: number) {
     this.wantZoom = clamp(this.wantZoom * f, 0.35, 2.2);
   }
+  /** Looking around during a broadcast is a glance: the picture goes back to the director's framing. */
+  settle() {
+    if (this.mode === 'free') return;
+    this.wantYaw = this.wantPitch = 0;
+    this.wantZoom = 1;
+  }
 
   /** Something big fires in this window? Then the camera should be on it. */
   private event(a: number, b: number): FxEvent | null {
@@ -316,7 +322,8 @@ export class Director {
 const UP = new THREE.Vector3(0, 1, 0);
 const LO = new THREE.Vector3(-320, 1, -260);
 const HI = new THREE.Vector3(320, 220, 340);
-export const SHOT_NAMES = Object.keys(MOVES);
+/** How many different camera positions the director cuts between. */
+export const CAMERAS = Object.keys(MOVES).length;
 /** Set up one named shot directly; used by the developer page. */
 export function poseShot(name: string, k: number, side: number, r: number): Frame {
   const o = frame(0, 0, 0, 0, 0, 0, 50);

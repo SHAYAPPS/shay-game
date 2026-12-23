@@ -76,6 +76,16 @@ export class World {
     for (const i of [SRC.wingL, SRC.wingR, SRC.imagL, SRC.imagR]) C[i].setScalar(2);
   }
 
+  /** Have the graphics card prepare everything without freezing the page, where the browser can. */
+  async warm() {
+    const jobs = [this.scene, this.vol, this.glints].map((s) => this.renderer.compileAsync(s, this.cam));
+    try {
+      await Promise.race([Promise.all(jobs), new Promise((r) => setTimeout(r, 12_000))]);
+    } catch {
+      // Whatever is missing is prepared when it is first drawn.
+    }
+  }
+
   /** Move the show on by dt seconds without drawing. */
   step(sig: Signals, dt: number, o: Overrides) {
     this.time += dt;

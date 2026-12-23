@@ -52,23 +52,27 @@ class Desk {
     });
   }
 }
-// Two desks, so learning the next song never holds up the live beat.
+// Separate desks, so learning a whole playlist never holds up the next song or the live beat.
 const songs = new Desk();
+const later = new Desk();
 const beats = new Desk();
+/** Whether songs can be learned beside the show without stopping the picture. */
+export const canStudyAhead = () => later.works;
 
 /** Learn a decoded song. Runs beside the show, so the picture never stops. */
-export async function learn(b: AudioBuffer, progress: Progress): Promise<SongMap> {
+export async function learn(b: AudioBuffer, progress: Progress, patient = false): Promise<SongMap> {
+  const desk = patient ? later : songs;
   const copy = () => ({
     left: b.getChannelData(0).slice(),
     right: b.numberOfChannels > 1 ? b.getChannelData(1).slice() : null,
     sampleRate: b.sampleRate,
   });
-  if (songs.works) {
+  if (desk.works) {
     try {
       const d = copy();
-      return await songs.ask<SongMap>(d, d.right ? [d.left.buffer, d.right.buffer] : [d.left.buffer], progress);
+      return await desk.ask<SongMap>(d, d.right ? [d.left.buffer, d.right.buffer] : [d.left.buffer], progress);
     } catch (e) {
-      if (songs.works) throw e;
+      if (desk.works) throw e;
     }
   }
   return analyzeSong(copy(), async (p, step) => {

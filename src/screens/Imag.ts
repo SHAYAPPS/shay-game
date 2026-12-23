@@ -41,14 +41,23 @@ export class Imag {
       fragmentShader: /* glsl */ `
         precision highp float; ${G_COMMON} in vec2 vUv; out vec4 o;
         uniform sampler2D tR, uContent; uniform int uMode; uniform vec3 uA, uB, uW, uHazeCol; uniform float uK, uLevel, uTime, uBeat, uAside;
-        vec3 feed(vec2 u){ vec3 c = texture(tR, u).rgb; c += uHazeCol*(.35+.65*u.y); return c/(1.+.35*luma(c)); }
+        vec3 feed(vec2 u){
+          vec3 c = texture(tR, u).rgb;
+          // Beams crossing the haze between the camera and the stage.
+          float b = 0., up = 1.08-u.y;
+          for(int i=0; i<5; i++){ float f = float(i); float x = .02+.24*f + ((f-2.)*.16 + .30*sin(uTime*(.33+.05*f)+f*2.1))*up; float w = .010+.055*up; float d = (u.x-x)/w; b += exp(-d*d)*(.35+.65*u.y)*(.6+.4*sin(f*3.7+1.)); }
+          c += uHazeCol*((.35+.65*u.y) + 2.3*b);
+          c /= 1.+.35*luma(c);
+          // Contrast and a darker rim, like a broadcast picture.
+          vec2 q = u-.5; return max(c*1.10-.022, 0.)*(1.-.85*dot(q,q));
+        }
         void main(){
           vec2 u = vUv; vec3 c;
           if(uMode == 0) c = feed(u)*1.25;
-          else if(uMode == 1){ float l = pow(sat(luma(feed(u))*1.5), .8); c = mix(uA*.10, uA, smoothstep(0.,.55,l)); c = mix(c, uW*1.3, smoothstep(.5,1.,l)); }
+          else if(uMode == 1){ float l = pow(sat(luma(feed(u))*1.12), .85); c = mix(uA*.035, uA*.95, smoothstep(.02,.60,l)); c = mix(c, uW*1.25, smoothstep(.55,1.05,l)); }
           else if(uMode == 2){
-            vec2 g = vUv*vec2(54.,75.); mat2 m = rot2(.45); vec2 q = m*g; vec2 id = floor(q)+.5; vec2 cu = (transpose(m)*id)/vec2(54.,75.); float l = sat(luma(feed(cu))*1.7);
-            float d = length(q-id); c = mix(uA*.05, mix(uA,uW,l), smoothstep(.06,-.06, d-.68*sqrt(l)));
+            vec2 g = vUv*vec2(79.,110.); mat2 m = rot2(.45); vec2 q = m*g; vec2 id = floor(q)+.5; vec2 cu = (transpose(m)*id)/vec2(79.,110.); vec2 h = vec2(.0045,.0032); float l = .25*(luma(feed(cu+h))+luma(feed(cu-h))+luma(feed(cu+vec2(h.x,-h.y)))+luma(feed(cu+vec2(-h.x,h.y)))); l = pow(sat(l*1.3), 1.1);
+            float d = length(q-id); c = mix(uA*.045, mix(uA,uW,l*l), smoothstep(.10,-.10, d-.66*sqrt(l)));
           } else if(uMode == 3){
             // Split and slipped into strips on the beat.
             float s = floor(u.y*9.); float k = (hash21(vec2(s, floor(uBeat*2.)))-.5)*.22*uK; vec2 v = vec2(fract(u.x+k), u.y); c = vec3(feed(v+vec2(.014*uK,0.)).r, feed(v).g, feed(v-vec2(.014*uK,0.)).b)*1.3;
@@ -76,7 +85,7 @@ export class Imag {
       this.shot = hash1(k * 1.37);
       this.t0 = time;
       const r = hash1(k * 2.11 + 4);
-      this.mat.uniforms.uMode.value = !sig.playing ? 5 : r < 0.42 ? 0 : r < 0.56 ? 1 : r < 0.68 ? 2 : r < 0.78 ? (safe ? 0 : 3) : r < 0.88 ? 4 : 5;
+      this.mat.uniforms.uMode.value = !sig.playing ? 5 : r < 0.42 ? 0 : r < 0.6 ? 1 : r < 0.68 ? 2 : r < 0.78 ? (safe ? 0 : 3) : r < 0.88 ? 4 : 5;
     }
     const u = this.mat.uniforms;
     const p = run.pal.c;
@@ -101,11 +110,13 @@ export class Imag {
       const s = this.shot;
       const wob = (a: number, b: number) => Math.sin(time * a + b) * 0.05 + Math.sin(time * a * 2.3 + b * 2) * 0.02;
       if (perf.presence > 0.7 && s > 0.55) {
-        const side = s > 0.78 ? 1 : -1;
-        const x = side * (6 + 14 * ((s * 7.3) % 1));
-        c.position.set(x * 0.8 + t * 0.3 * side, 3.3, -32.5);
-        this.aim.set(x, 3.4, -41);
-        c.fov = 21;
+        // One dancer at a time: a face, or the body with the arms.
+        const f = perf.faces[Math.floor(((s * 7.3) % 1) * perf.faces.length)];
+        const side = f.x > 0 ? 1 : -1;
+        const close = (s * 23.7) % 1 < 0.45;
+        c.position.set(f.x * 0.86 + (t * 0.16 - 0.6) * side, f.y - (close ? 0.12 : 0.7), f.z + 7.4);
+        this.aim.set(f.x, f.y - (close ? 0.12 : 0.18), f.z);
+        c.fov = close ? 8.6 : 18.5;
       } else if (s < 0.2) {
         c.position.set(1.6 + t * 0.06, h.y - 0.1, -40.5);
         this.aim.set(h.x * 0.6, h.y - 0.3, h.z);
@@ -127,8 +138,9 @@ export class Imag {
         this.aim.set(0, h.y - 0.5, h.z + 0.4);
         c.fov = 36;
       }
-      this.aim.x += wob(0.7, 1) * 0.5;
-      this.aim.y += wob(0.9, 3) * 0.4;
+      const shake = c.fov / 30;
+      this.aim.x += wob(0.7, 1) * shake;
+      this.aim.y += wob(0.9, 3) * shake;
       c.lookAt(this.aim);
       c.updateProjectionMatrix();
       c.updateMatrixWorld();

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BOWL, BSTAGE, bowlAt, bowlLength, crowdAllowed } from './layout';
-import { buildPerson, G_POSE } from './person';
+import { buildPerson, G_FACE, G_POSE } from './person';
 import { pick } from '../render/shared';
 import { G_COMMON, G_LIGHT } from '../render/glsl';
 import { Rng } from '../core/math';
@@ -44,6 +44,12 @@ vec3 topColor(vec4 R){
 }
 vec3 skinColor(vec4 R){ float k = fract(R.w*11.73+R.y); return mix(vec3(.53,.31,.21), vec3(.09,.045,.028), k*k); }
 vec3 hairColor(vec4 R){ float k = fract(R.z*23.7+R.x); return k < .7 ? vec3(.018,.012,.009)*(1.+k) : mix(vec3(.16,.08,.035), vec3(.36,.25,.12), (k-.7)*3.3); }
+/** How far a mouth is open: more people sing along the louder it gets. */
+float singing(vec4 R){
+  float e = uMoodB.w, on = smoothstep(.0,.12, .10+.85*e - fract(R.x*7.7+R.z*3.1));
+  float s = sin(uTime*(6.+4.*R.y)+R.w*40.)*.5 + sin(uTime*(3.1+2.*R.z)+R.x*17.)*.5;
+  return on*clamp(.35+.45*e+.55*s, 0., 1.);
+}
 vec3 slotColor(float slot, vec4 R){
   if(slot < .5) return skinColor(R);
   if(slot < 1.5) return topColor(R);
@@ -67,17 +73,23 @@ vec3 backLight(vec3 P, vec3 N, vec3 V){
   return (srcCol(5) + srcCol(0)*.35 + uSrcCol[6]*.8 + uSrcCol[7])*b*b*(.4+.6*max(N.y,0.))*190./(dot(P.xz-vec2(0.,-46.),P.xz-vec2(0.,-46.)) + 260.);
 }`;
 
+/** Nobody stands where the camera is: an arm across the lens is only a shapeless blob. */
+const G_ROOM = /* glsl */ `
+bool inTheWay(vec3 p){ vec3 d = cameraPosition - p; return dot(d.xz,d.xz) < 1.1 && d.y > -.5 && d.y < 3.2; }
+`;
+
 const vert = (lod: number) => /* glsl */ `
 precision highp float;
-${lod === 0 ? 'out vec3 vO; flat out float vS; flat out vec4 vR; out vec3 vT;' : ''}
+${lod < 2 ? 'out vec3 vO; flat out float vS; flat out vec4 vR; flat out vec3 vH; flat out float vM;' : ''}${lod === 0 ? 'out vec3 vT;' : ''}
 in vec2 aPart; in vec4 iP; in vec4 iR; uniform vec3 uCam;
-${G_COMMON}${G_LIGHT}${G_POSE}${PEOPLE}
+${G_COMMON}${G_LIGHT}${G_POSE}${PEOPLE}${G_ROOM}
 out vec3 vP; out vec3 vN; flat out vec3 vC; out float vAo;
 void main(){
   vec3 p = position, n = normal;
   Pose q = crowdPose(iR);
   ${lod < 2 ? 'groom(p, aPart.y, hairStyle(iR));' : ''}
-  ${lod === 0 ? 'vO = p; vS = aPart.y; vR = iR; vec3 tq = vec3(0.,0.,0.), tn = vec3(0.,1.,0.); bend(tq, tn, aPart.x, q); vT = rY(tn, iP.w);' : ''}
+  ${lod < 2 ? 'vO = p; vS = aPart.y; vR = iR; vH = hairColor(iR); vM = singing(iR);' : ''}
+  ${lod === 0 ? 'vec3 tq = vec3(0.,0.,0.), tn = vec3(0.,1.,0.); bend(tq, tn, aPart.x, q); vT = rY(tn, iP.w);' : ''}
   bend(p, n, aPart.x, q);
   float s = .93 + .15*fract(iR.x*13.7+iR.w*5.1);
   p = rY(p*s, iP.w); n = rY(n, iP.w);
@@ -88,13 +100,14 @@ void main(){
   float ao = .16 + .84*smoothstep(.75, 1.55, position.y - (aPart.x > 1.5 && aPart.x < 5.5 ? -.5 : 0.));
   vAo = ao;
   ${lod >= 2 ? 'vec3 nn = normalize(n); vC = (col*crowdLight(w, nn) + (.012+.22*col)*backLight(w, nn, normalize(uCam-w)))*ao;' : 'vC = col;'}
-  gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.);
+  gl_Position = inTheWay(iP.xyz) ? vec4(2.,2.,2.,1.) : projectionMatrix*viewMatrix*vec4(w, 1.);
 }`;
 
 const frag = (lod: number) => /* glsl */ `
 precision highp float; precision highp sampler3D;
 ${G_COMMON}${G_LIGHT}
-${lod === 0 ? 'in vec3 vO; flat in float vS; flat in vec4 vR; in vec3 vT; uniform sampler3D uNoise3;' : ''}
+${lod < 2 ? `in vec3 vO; flat in float vS; flat in vec4 vR; flat in vec3 vH; flat in float vM; uniform float uTime;${G_FACE}` : ''}
+${lod === 0 ? 'in vec3 vT; uniform sampler3D uNoise3;' : ''}
 vec3 crowdLight(vec3 P, vec3 N){
   vec3 E = uAmbient*1.1 + fromSources(P, N, .22);
   vec3 L = normalize(vec3(clamp(P.x,-34.,34.), 25., -47.) - P);
@@ -112,13 +125,14 @@ void main(){
     lod >= 2
       ? 'o = vec4(vC, 1.);'
       : lod === 1
-        ? `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP);
-  vec3 c = vC*crowdLight(vP, N);
+        ? `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP); vec3 al = vC; float aa = length(vec2(dFdx(vO.y),dFdy(vO.y))), shine = 0.;
+  if(vS < .5) drawFace(al, shine, vO, aa, vR, vM, vH, uTime, fract(vR.y*5.31+vR.z*9.17) >= .52);
+  vec3 c = al*crowdLight(vP, N);
   // Backlight wrapping around hair and shoulders.
   float rim = pow(1.-max(dot(N,V),0.), 3.);
-  c += (.03+.35*vC)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8 + (.02+.3*vC)*rim*backLight(vP, N, V)*2.2;
+  c += (.03+.35*al)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8 + (.02+.3*al)*rim*backLight(vP, N, V)*2.2;
   o = vec4(c*vAo, 1.);`
-        : `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP); vec3 al = vC; float ao = vAo; vec3 q = vO + vR.xyz*7.; float rimK = 1.;
+        : `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP); vec3 al = vC; float ao = vAo; vec3 q = vO + vR.xyz*7.; float rimK = 1., aa = length(vec2(dFdx(vO.y),dFdy(vO.y))), shine = 0.;
   bool cloth = (vS > .5 && vS < 1.5) || (vS > 1.5 && vS < 2.5), hair = (vS > 2.5 && vS < 3.5) || (vS > 4.5 && vS < 5.5), cap = hair && fract(vR.y*5.31+vR.z*9.17) >= .52 && fract(vR.y*5.31+vR.z*9.17) < .62 && vS < 3.5;
   if(cap) cloth = true;
   if(cloth){
@@ -139,12 +153,16 @@ void main(){
   } else if(hair){
     float st = texture(uNoise3, vec3(q.x*2.6, q.y*.22, q.z*2.6)).r; float s2 = texture(uNoise3, vec3(q.x*7.5, q.y*.4, q.z*7.5)).r;
     N = normalize(N + (vec3(st,s2,st*s2*2.)-.5)*.9); al *= .45 + 1.1*st*s2*2.2; 
-  } else { al *= 1. + .12*(texture(uNoise3, q*3.).r-.5); rimK = .8; }
+  } else {
+    al *= 1. + .12*(texture(uNoise3, q*3.).r-.5); rimK = .8;
+    if(vS < .5) drawFace(al, shine, vO, aa, vR, vM, vH, uTime, fract(vR.y*5.31+vR.z*9.17) >= .52);
+  }
   vec3 c = al*crowdLight(vP, N);
   float rim = pow(1.-max(dot(N,V),0.), 3.);
   vec3 back = backLight(vP, N, V);
   c += (.03+.35*al)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8*rimK + (.02+.3*al)*rim*back*2.2*rimK;
   if(hair && !cap){ vec3 T = normalize(vT); vec3 H = normalize(normalize(vec3(0.,24.,-46.)-vP)+V); float th = dot(T,H); c += (al*.5+.02)*pow(max(1.-th*th,0.), 22.)*back*1.6; }
+  if(shine > .01){ vec3 K = normalize(vec3(clamp(vP.x,-30.,30.),16.,-47.)-vP); c += back*(shine*pow(max(dot(N,normalize(K+V)),0.), 60.)*1.2); }
   o = vec4(c*ao, 1.);`
   }
 }`;
@@ -339,7 +357,7 @@ export class Crowd {
         precision highp float;
         in vec4 iP; in vec4 iR; uniform vec2 uRes; uniform vec3 uCam;
         uniform vec4 uWrist; uniform vec3 uWristA; uniform vec3 uWristB; uniform vec2 uTorch; uniform float uSpec[16];
-        ${G_COMMON}${G_POSE}
+        ${G_COMMON}${G_POSE}${G_ROOM}
         flat out vec3 vCol; flat out float vT;
         vec3 hue(float h){ return sat(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.); }
         void main(){
@@ -371,7 +389,7 @@ export class Crowd {
           }
           vCol = c;
           vec4 v = viewMatrix*vec4(h,1.);
-          gl_Position = max(c.r,max(c.g,c.b)) < .003 ? vec4(2.,2.,2.,1.) : projectionMatrix*v;
+          gl_Position = max(c.r,max(c.g,c.b)) < .003 || inTheWay(iP.xyz) ? vec4(2.,2.,2.,1.) : projectionMatrix*v;
           float px = uRes.y*projectionMatrix[1][1]*.5/max(-v.z,.3);
           float s = px*(tw > .5 ? .16 : .115);
           gl_PointSize = clamp(s, 1.6, 26.);
@@ -405,12 +423,12 @@ export class Crowd {
       side: THREE.DoubleSide,
       uniforms: { ...pick('uTime', 'uBeat', 'uScreenAvg', 'uContent'), ...crowdUniforms },
       vertexShader: /* glsl */ `
-        precision highp float; in vec4 iP; in vec4 iR; ${G_COMMON}${G_POSE}
+        precision highp float; in vec4 iP; in vec4 iR; ${G_COMMON}${G_POSE}${G_ROOM}
         out vec2 vUv; flat out float vR; out float vF;
         void main(){
           Pose q = crowdPose(iR);
           gl_Position = vec4(2.,2.,2.,1.);
-          if(q.phone < .4) return;
+          if(q.phone < .4 || inTheWay(iP.xyz)) return;
           vec3 h = handOf(q) + vec3(.0,.075,.035);
           bool land = iR.x > .55; vec2 sz = land ? vec2(.082,.04) : vec2(.038,.078);
           vec3 l = h + vec3(position.xy*sz, 0.);

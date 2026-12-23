@@ -3,7 +3,7 @@ import { damp, fract, hash1, lerp, sat, smooth, TAU } from '../core/math';
 import { pick } from '../render/shared';
 import { G_COMMON, G_LIGHT } from '../render/glsl';
 import { DECK, DJ, RISER2 } from './layout';
-import { BONES, buildPerformer } from './person';
+import { BONES, buildPerformer, G_FACE } from './person';
 import { spectrumUniform } from './Crowd';
 import type { Runner } from '../show/runner';
 import type { Signals } from '../show/signals';
@@ -119,6 +119,8 @@ export class Performers {
   /** How much of the troupe is on stage, 0..1. */
   presence = 0;
   readonly djHead = new THREE.Vector3(0, DJ.y + 1.68, DJ.z + 0.5);
+  /** Where each dancer's face is, for the camera crew. */
+  readonly faces = Array.from({ length: DANCERS }, () => new THREE.Vector3(0, -50, 0));
   private readonly data = new Float32Array(FIG * NB * 3 * 4);
   private readonly tex: THREE.DataTexture;
   private readonly m: THREE.Matrix4[] = Array.from({ length: NB }, () => new THREE.Matrix4());
@@ -162,31 +164,45 @@ export class Performers {
         out vec3 vP; out vec3 vN; out vec3 vO; out vec3 vB; flat out float vS; flat out float vI; flat out float vPart;
         void main(){
           int b = int(aPart.x+.5)*3, r = gl_InstanceID + uRow; vec4 a0 = texelFetch(tB, ivec2(b,r),0), a1 = texelFetch(tB, ivec2(b+1,r),0), a2 = texelFetch(tB, ivec2(b+2,r),0);
-          vec4 p = vec4(position,1.); vP = vec3(dot(a0,p),dot(a1,p),dot(a2,p)); vN = vec3(dot(a0.xyz,normal),dot(a1.xyz,normal),dot(a2.xyz,normal));
+          vec4 p = vec4(position,1.); if(aPart.y > 4.5 && aPart.y < 5.5 && fract(float(r)*.618+.1) > .55) p.xyz = vec3(0.,1.66,0.); vP = vec3(dot(a0,p),dot(a1,p),dot(a2,p)); vN = vec3(dot(a0.xyz,normal),dot(a1.xyz,normal),dot(a2.xyz,normal));
           vO = position; vB = normal; vS = aPart.y; vPart = aPart.x; vI = float(r); gl_Position = projectionMatrix*viewMatrix*vec4(vP,1.);
         }`,
       fragmentShader: /* glsl */ `
         precision highp float; precision highp sampler3D; ${G_COMMON}${G_LIGHT}
         in vec3 vP; in vec3 vN; in vec3 vO; in vec3 vB; flat in float vS; flat in float vI; flat in float vPart; out vec4 o;
         uniform vec3 uCam; uniform sampler3D uNoise3; uniform vec3 uKey; uniform vec4 uLine; uniform vec3 uLine2; uniform vec4 uFace; uniform float uSpec[16]; uniform float uTime; uniform float uBeat;
+        ${G_FACE}
         float led(float d, float w){ return smoothstep(w, w*.35, abs(d)); }
         void main(){
           vec3 N = normalize(vN); if(!gl_FrontFacing) N = -N; vec3 V = normalize(uCam-vP); vec3 al = vec3(.02,.02,.024), emi = vec3(0.); float gl = 24., sp = .5;
-          vec3 q = vO*1. + vI*3.7;
-          if(vS < .5){ float k = hash11(vI*3.1); al = mix(vec3(.50,.30,.20), vec3(.13,.065,.04), k); sp = .12; }
-          else if(vS > 2.5 && vS < 3.5){ al = vec3(.02,.014,.01); sp = .5; gl = 34.; float s = texture(uNoise3, vec3(q.x*7.,q.y*.5,q.z*7.)).r; N = normalize(N+(s-.5)*.6); }
+          vec3 q = vO*1. + vI*3.7; float aa = length(vec2(dFdx(vO.y),dFdy(vO.y)));
+          if(vS < .5){
+            float k = hash11(vI*3.1), shine = 0.; al = mix(vec3(.50,.30,.20), vec3(.13,.065,.04), k); sp = .12;
+            if(vPart > .5 && vPart < 1.5) drawFace(al, shine, vO, aa, vec4(hash11(vI*5.3),hash11(vI*7.9),hash11(vI*2.7),hash11(vI*9.1)), .25+.25*sin(uTime*5.+vI*2.), vec3(.02,.014,.01), uTime, false);
+            sp += shine;
+          }
+          else if((vS > 2.5 && vS < 3.5) || (vS > 4.5 && vS < 5.5)){
+            float k = hash11(vI*4.7); al = k < .5 ? vec3(.02,.014,.01) : k < .68 ? vec3(.42,.36,.26) : k < .84 ? vec3(.10,.045,.02) : mix(uLine.rgb, uLine2, .5)*.3+.02; sp = .5; gl = 34.; float s = texture(uNoise3, vec3(q.x*7.,q.y*.5,q.z*7.)).r; N = normalize(N+(s-.5)*.6); }
           else if(vS > 7.5){ al = vec3(.012); sp = 2.6; gl = 90.; }
           else {
             vec3 f = q*vec3(1.2,.7,1.2); float e = .03; float n0 = texture(uNoise3,f).r; vec3 g = vec3(texture(uNoise3,f+vec3(e,0.,0.)).r, texture(uNoise3,f+vec3(0.,e,0.)).r, texture(uNoise3,f+vec3(0.,0.,e)).r)-n0; N = normalize(N-g*3.2);
-            if(vS > 3.5) al = vec3(.015);
-            // Dancers wear pale costumes that take on the colour of the lights.
-            else if(vI > .5) al = vec3(.34,.35,.37);
-            else al = vec3(.075,.075,.085);
+            if(vI < .5) al = vS > 3.5 ? vec3(.015) : vec3(.075,.075,.085);
+            else if(vS > 3.5) al = vO.y < .028 ? vec3(.62) : mix(vec3(.5), vec3(.06), step(.075,vO.y)*step(vO.z,.09));
+            else {
+              // Dancers wear pale jackets that take on the colour of the lights, with dark yokes and cuffs, over darker trousers.
+              al = vec3(.36,.37,.39);
+              bool dark = vPart < .5 ? vO.y > 1.452 || vO.y < .978 || (vO.y > 1.345 + .10*abs(vO.x) && vO.z > -.03) : vPart < 5.5 ? vO.y < .902 || (vPart > 2.5 && vPart < 3.5) || vPart > 4.5 && vO.y < .902 : false;
+              if(vS > 1.5) al = vec3(.105,.108,.118); else if(dark) al = vec3(.028,.028,.034);
+              // Zip, seams and ribbed cuffs.
+              if(vPart < .5 && vO.z > .02){ float zip = abs(vO.x); al *= 1.-.55*smoothstep(.0045,.002,zip); if(!dark) al *= 1.-.35*smoothstep(.004,.0,abs(zip-.105)*step(vO.y,1.12)*step(1.02,vO.y)+step(1.12,vO.y)+step(vO.y,1.02)); }
+              if((vPart < .5 && vO.y < .978) || (vPart > 1.5 && vPart < 5.5 && vO.y < .902)) al *= .7+.6*step(.5,fract(atan(vB.z,vB.x)*9.));
+            }
             // Light piping sewn into the costume.
             vec3 b = normalize(vB); float w = 0.; float sd = vO.x < 0. ? -1. : 1.;
             if(vPart > 1.5 && vPart < 5.5) w = led(b.z-.05, .20)*step(.3, b.x*sd);
             else if(vPart > 6.5) w = led(b.z, .15)*step(.3, b.x*sd)*step(.1,vO.y);
-            else if(vPart < .5){ float ch = abs(abs(vO.x)*.75 + 1.18 - vO.y); w = led(ch,.011)*step(vO.y,1.40) + led(vO.y-1.462,.009); w += led(vO.y - .985, .008); }
+            else if(vPart < .5 && vI < .5){ float ch = abs(abs(vO.x)*.75 + 1.18 - vO.y); w = led(ch,.011)*step(vO.y,1.40) + led(vO.y-1.466,.009); w += led(vO.y - .986, .008); }
+            else if(vPart < .5) w = led(vO.y-1.345-.10*abs(vO.x), .008)*step(-.03,vO.z) + led(vO.y-.986, .007);
             float run = .65 + .35*sin(vO.y*14. - uBeat*TAU + vI);
             emi = mix(uLine.rgb, uLine2, step(.5, fract(vI*.5)))*uLine.w*w*run*(vI < .5 ? 1.6 : 6.);
           }
@@ -404,7 +420,14 @@ export class Performers {
         this.lift[i] = on ? damp(this.lift[i], 1, 8 - 2 * Math.abs(u), dt) : damp(this.lift[i], 0, 1.5, dt);
         const y = DECK.y - 2.7 * (1 - this.lift[i]) + (on && this.lift[i] < 0.98 ? 0.25 * Math.sin(this.lift[i] * Math.PI) : 0);
         const row = i & 1;
-        this.solve(i + 1, o, u * 25 + Math.sign(u) * 2.2, y, -40.4 - row * 1.7 - 1.4 * Math.abs(u), -u * 0.22, 0.98 + 0.1 * hash1(i * 7.1));
+        const scale = 0.98 + 0.1 * hash1(i * 7.1);
+        this.solve(i + 1, o, u * 25 + Math.sign(u) * 2.2, y, -40.4 - row * 1.7 - 1.4 * Math.abs(u), -u * 0.22, scale);
+        // Averaged over a moment, so that the picture floats instead of copying every step.
+        const F = this.faces[i];
+        const near = F.y < -10 ? 1 : 1 - Math.exp(-dt * 3);
+        F.x += (u * 25 + Math.sign(u) * 2.2 + o.hip[0] - F.x) * near;
+        F.y += (y + (1.6 + o.hip[1] * 0.6) * scale - F.y) * near;
+        F.z = -40.4 - row * 1.7 - 1.4 * Math.abs(u);
       }
     }
     this.tex.needsUpdate = true;

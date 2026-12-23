@@ -43,7 +43,11 @@ void main(){
   // A camera standing inside a cone would see nothing but its colour. Ease that light off instead.
   float a0 = R0/tn; vec3 q = uCam - iPos + d*a0; float hq = dot(q,d);
   float inside = (1.-smoothstep(.5,1.5,length(q-d*hq)/(tn*max(hq,.1))))*smoothstep(a0,a0+3.,hq)*(1.-smoothstep(a0+L*.7,a0+L,hq));
-  fPos = iPos; fDir = d; fCol = iCol*(1.-.75*inside); fExt = iExt; fS = s; fT = t;
+  // A narrow beam right beside the lens is out of focus and thin: softer edges, less solid.
+  float hc = clamp(hq,a0,a0+L);
+  float close = smoothstep(.014,.075,tn*hc/max(length(q-d*hc),.01))*(1.-smoothstep(.03,.09,tn));
+  fPar.w = mix(fPar.w, max(fPar.w,1.5), close);
+  fPos = iPos; fDir = d; fCol = iCol*(1.-.75*inside)*(1.-.5*close); fExt = iExt; fS = s; fT = t;
   float r = (R0 + tn*L*position.z)*1.09 + .01;
   vec3 w = iPos + d*(position.z*L) + (s*position.x + t*position.y)*r;
   vW = w;

@@ -93,6 +93,10 @@ class Builder {
       }
   }
 
+  nose(part: number) {
+    this.loft([[1.606, 0.007, 0.006, 0, 0.0925], [1.6105, 0.0135, 0.0125, 0, 0.0945], [1.617, 0.0148, 0.0165, 0, 0.0955], [1.625, 0.0115, 0.0175, 0, 0.0955], [1.637, 0.0085, 0.0135, 0, 0.0945], [1.652, 0.0068, 0.0095, 0, 0.092], [1.67, 0.0068, 0.0065, 0, 0.0895]], 10, part, S.skin, true, true);
+  }
+
   /** Short hair: a shell over the skull that follows a real hairline and thins out at its edge. */
   hairShell(nu: number, nv: number) {
     this.grid(nu, nv, P.head, S.hair, (u, v) => {
@@ -126,7 +130,7 @@ export function buildPerson(lod: 0 | 1 | 2 | 3): THREE.BufferGeometry {
     b.loft([[0.84, 0.158, 0.118], [0.93, 0.162, 0.12], [1.04, 0.15, 0.108], [1.14, 0.155, 0.112], [1.25, 0.172, 0.12], [1.34, 0.182, 0.118], [1.4, 0.176, 0.104, 0, -0.004], [1.44, 0.138, 0.086, 0, -0.008], [1.472, 0.088, 0.072, 0, -0.01], [1.492, 0.066, 0.064, 0, -0.008]], s, P.torso, S.top, false, true);
     b.loft([[1.45, 0.06, 0.06, 0, -0.012], [1.5, 0.053, 0.055, 0, -0.012], [1.55, 0.05, 0.054, 0, -0.008], [1.6, 0.052, 0.058, 0, -0.004]], 12, P.head, S.skin, false);
     b.loft([[1.543, 0.024, 0.026, 0, 0.055], [1.556, 0.043, 0.048, 0, 0.038], [1.58, 0.057, 0.068, 0, 0.021], [1.612, 0.066, 0.084, 0, 0.009], [1.645, 0.071, 0.093, 0, 0.002], [1.68, 0.073, 0.096], [1.712, 0.069, 0.091, 0, -0.002], [1.74, 0.056, 0.074, 0, -0.003], [1.758, 0.035, 0.047, 0, -0.004]], 14, P.head, S.skin);
-    b.ball(0, 1.632, 0.099, 0.012, 0.02, 0.016, 6, 3, P.head, S.skin);
+    b.nose(P.head);
     for (const sd of [1, -1]) b.ball(sd * 0.0755, 1.642, -0.004, 0.009, 0.03, 0.019, 6, 4, P.head, S.skin);
     b.hairShell(22, 9);
     // Long hair falls behind the shoulders; the shader hides it, or gathers it into a ponytail.
@@ -200,21 +204,25 @@ export const BONES = {
 /** Extra colour slots for performers. */
 export const SLOT_HELMET = 8;
 
-/** A performer with bending legs. The DJ gets a helmet with a screen for a face. */
+/** A performer with bending legs, in a loose jacket and wide trousers. The DJ gets a helmet with a screen for a face. */
 export function buildPerformer(dj: boolean): THREE.BufferGeometry {
   const b = new Builder();
   const B = BONES;
-  b.loft([[0.95, 0.15, 0.112], [1.04, 0.146, 0.106], [1.14, 0.157, 0.112], [1.25, 0.176, 0.122], [1.34, 0.187, 0.12], [1.4, 0.18, 0.106, 0, -0.004], [1.44, 0.14, 0.088, 0, -0.008], [1.472, 0.09, 0.074, 0, -0.01], [1.5, 0.068, 0.066, 0, -0.008]], 20, B.torso, S.top, true, true);
+  b.loft([[0.925, 0.158, 0.12], [0.932, 0.176, 0.136], [0.962, 0.18, 0.14], [0.978, 0.172, 0.133], [1.03, 0.179, 0.138], [1.12, 0.174, 0.132], [1.24, 0.188, 0.134], [1.33, 0.196, 0.13], [1.39, 0.188, 0.116, 0, -0.004], [1.43, 0.152, 0.098, 0, -0.008], [1.458, 0.104, 0.084, 0, -0.01], [1.476, 0.082, 0.078, 0, -0.008], [1.512, 0.078, 0.076, 0, -0.006], [1.516, 0.066, 0.064, 0, -0.006]], 24, B.torso, S.top, true, true);
+  // A hood lying on the back.
+  b.ball(0, 1.452, -0.088, 0.108, 0.052, 0.05, 16, 8, B.torso, S.top);
   b.ball(0, 0.94, 0, 0.158, 0.105, 0.118, 18, 8, B.hips, S.pants);
   if (dj) {
     b.loft([[1.45, 0.06, 0.06, 0, -0.012], [1.56, 0.055, 0.058, 0, -0.008]], 12, B.head, S.top, false);
     b.ball(0, 1.662, 0.008, 0.112, 0.142, 0.13, 30, 20, B.head, SLOT_HELMET);
   } else {
     b.loft([[1.45, 0.06, 0.06, 0, -0.012], [1.5, 0.053, 0.055, 0, -0.012], [1.6, 0.052, 0.058, 0, -0.004]], 12, B.head, S.skin, false);
-    b.loft([[1.543, 0.024, 0.026, 0, 0.055], [1.556, 0.043, 0.048, 0, 0.038], [1.58, 0.057, 0.068, 0, 0.021], [1.612, 0.066, 0.084, 0, 0.009], [1.645, 0.071, 0.093, 0, 0.002], [1.68, 0.073, 0.096], [1.712, 0.069, 0.091, 0, -0.002], [1.74, 0.056, 0.074, 0, -0.003], [1.758, 0.035, 0.047, 0, -0.004]], 14, B.head, S.skin);
-    b.ball(0, 1.632, 0.099, 0.012, 0.02, 0.016, 6, 3, B.head, S.skin);
-    b.hairShell(22, 9);
-    b.loft([[1.36, 0.02, 0.012, 0, -0.15], [1.44, 0.032, 0.026, 0, -0.15], [1.56, 0.036, 0.032, 0, -0.136], [1.66, 0.024, 0.026, 0, -0.112]], 9, B.head, S.hair, true, true);
+    b.loft([[1.543, 0.024, 0.026, 0, 0.055], [1.556, 0.043, 0.048, 0, 0.038], [1.58, 0.057, 0.068, 0, 0.021], [1.612, 0.066, 0.084, 0, 0.009], [1.645, 0.071, 0.093, 0, 0.002], [1.68, 0.073, 0.096], [1.712, 0.069, 0.091, 0, -0.002], [1.74, 0.056, 0.074, 0, -0.003], [1.758, 0.035, 0.047, 0, -0.004]], 22, B.head, S.skin);
+    b.nose(B.head);
+    for (const sd of [1, -1]) b.ball(sd * 0.0755, 1.642, -0.004, 0.009, 0.03, 0.019, 8, 5, B.head, S.skin);
+    b.hairShell(26, 10);
+    // A ponytail; the shader hides it on some.
+    b.loft([[1.36, 0.02, 0.012, 0, -0.15], [1.44, 0.032, 0.026, 0, -0.15], [1.56, 0.036, 0.032, 0, -0.136], [1.66, 0.024, 0.026, 0, -0.112]], 10, B.head, S.mane, true, true);
   }
   for (const sd of [1, -1]) {
     const up = sd > 0 ? B.armL : B.armR;
@@ -222,22 +230,23 @@ export function buildPerformer(dj: boolean): THREE.BufferGeometry {
     const th = sd > 0 ? B.thighL : B.thighR;
     const sh = sd > 0 ? B.shinL : B.shinR;
     const x = sd * 0.205;
-    b.ball(x * 0.95, 1.388, -0.002, 0.06, 0.062, 0.06, 12, 7, up, S.top);
-    b.loft([[1.1, 0.044, 0.046, x], [1.16, 0.045, 0.047, x], [1.26, 0.05, 0.052, x], [1.36, 0.052, 0.054, x]], 12, up, S.top, false, true);
-    b.ball(x, 1.125, 0, 0.045, 0.045, 0.046, 10, 6, fo, S.top);
-    b.loft([[0.862, 0.026, 0.024, x], [0.9, 0.03, 0.029, x], [1.0, 0.04, 0.039, x], [1.12, 0.044, 0.045, x]], 12, fo, S.top, false, true);
+    // One soft shape from shoulder to elbow, so that no joint shows.
+    b.loft([[1.09, 0.05, 0.053, x], [1.13, 0.056, 0.059, x], [1.21, 0.059, 0.062, x], [1.3, 0.062, 0.065, x * 0.99], [1.37, 0.063, 0.066, x * 0.96], [1.42, 0.053, 0.056, x * 0.91], [1.446, 0.03, 0.034, x * 0.87]], 14, up, S.top, true, true);
+    b.ball(x, 1.125, 0, 0.054, 0.052, 0.057, 12, 7, fo, S.top);
+    // A gathered cuff at the wrist.
+    b.loft([[0.862, 0.031, 0.031, x], [0.868, 0.035, 0.035, x], [0.894, 0.035, 0.035, x], [0.902, 0.044, 0.044, x], [0.95, 0.05, 0.05, x], [1.04, 0.051, 0.053, x], [1.12, 0.053, 0.056, x]], 14, fo, S.top, false, true);
     b.loft([[0.782, 0.012, 0.037, x], [0.8, 0.0145, 0.041, x], [0.83, 0.0165, 0.039, x], [0.872, 0.0185, 0.024, x]], 9, fo, dj ? S.shoe : S.skin, true, true);
     for (let i = 0; i < 4; i++) {
       const z = (i - 1.5) * 0.0205;
       const l = [0.062, 0.076, 0.082, 0.068][i];
-      b.loft([[0.79 - l, 0.0055, 0.006, x - sd * 0.012, z * 1.28], [0.79 - l * 0.55, 0.0082, 0.0085, x - sd * 0.004, z * 1.17], [0.8, 0.0092, 0.0098, x, z]], 5, fo, dj ? S.shoe : S.skin, false, true);
+      b.loft([[0.79 - l, 0.0055, 0.006, x - sd * 0.012, z * 1.28], [0.79 - l * 0.55, 0.0082, 0.0085, x - sd * 0.004, z * 1.17], [0.8, 0.0092, 0.0098, x, z]], 6, fo, dj ? S.shoe : S.skin, false, true);
     }
-    b.loft([[0.773, 0.006, 0.0065, x - sd * 0.016, 0.066], [0.8, 0.0095, 0.0098, x - sd * 0.01, 0.055], [0.835, 0.012, 0.014, x - sd * 0.002, 0.032]], 5, fo, dj ? S.shoe : S.skin, false, true);
+    b.loft([[0.773, 0.006, 0.0065, x - sd * 0.016, 0.066], [0.8, 0.0095, 0.0098, x - sd * 0.01, 0.055], [0.835, 0.012, 0.014, x - sd * 0.002, 0.032]], 6, fo, dj ? S.shoe : S.skin, false, true);
     const lx = sd * 0.09;
-    b.loft([[0.48, 0.056, 0.062, lx], [0.6, 0.068, 0.073, lx], [0.76, 0.083, 0.09, lx], [0.9, 0.088, 0.096, lx * 0.95]], 14, th, S.pants, true, true);
-    b.ball(lx, 0.49, 0.002, 0.057, 0.06, 0.063, 12, 6, sh, S.pants);
-    b.loft([[0.09, 0.042, 0.046, lx], [0.2, 0.045, 0.05, lx], [0.34, 0.054, 0.062, lx, -0.006], [0.47, 0.055, 0.061, lx]], 14, sh, S.pants, false, true);
-    b.ball(lx, 0.052, 0.045, 0.047, 0.056, 0.128, 12, 6, sh, S.shoe);
+    b.loft([[0.47, 0.066, 0.072, lx], [0.6, 0.077, 0.083, lx], [0.76, 0.088, 0.096, lx], [0.9, 0.092, 0.1, lx * 0.95]], 14, th, S.pants, true, true);
+    b.ball(lx, 0.49, 0.002, 0.067, 0.068, 0.073, 12, 6, sh, S.pants);
+    b.loft([[0.085, 0.05, 0.056, lx, -0.004], [0.1, 0.061, 0.07, lx, -0.004], [0.16, 0.063, 0.074, lx, -0.004], [0.32, 0.066, 0.074, lx, -0.004], [0.47, 0.067, 0.072, lx]], 14, sh, S.pants, false, true);
+    b.ball(lx, 0.058, 0.042, 0.05, 0.062, 0.13, 14, 7, sh, S.shoe);
   }
   return b.build();
 }
@@ -325,4 +334,47 @@ void groom(inout vec3 p, float slot, float style){
 }
 /** World-space offset of the right hand. */
 vec3 handOf(Pose q){ vec3 p = vec3(-.205,.80,0.), n = vec3(0.,1.,0.); bend(p, n, 5., q); return p; }
+`;
+
+/**
+ * A face drawn on the skin of a head in its rest position: eyes that blink, brows, lips that sing, a beard on some.
+ * p = point on the head, aa = size of a pixel there, R = four random numbers, sing = how far the mouth is open, short = no long hair.
+ */
+export const G_FACE = /* glsl */ `
+float blob(vec2 d, vec2 r, float aa){ float k = aa/min(r.x,r.y); return 1.-smoothstep(max(1.-k,0.), 1.+k, length(d/r)); }
+void drawFace(inout vec3 al, inout float shine, vec3 p, float aa, vec4 R, float sing, vec3 hair, float time, bool isShort){
+  if(p.y < 1.53 || p.z < -.02) return;
+  float front = smoothstep(.0,.035,p.z); vec2 q = vec2(abs(p.x), p.y); float near = 1.-smoothstep(.007,.022,aa);
+  float set = (R.x-.5)*.006; vec2 eye = vec2(.0305+(R.y-.5)*.004, 1.657);
+  // Shadows that a face always has: eye sockets, sides of the nose, under the nose, under the lip.
+  vec2 so = (q-eye-vec2(-.002,.004))/vec2(.024,.0155); al *= 1.-.42*exp(-dot(so,so)*1.3)*front;
+  vec2 un = (q-vec2(0.,1.6095))/vec2(.017,.006); al *= 1.-.40*exp(-dot(un,un))*front;
+  vec2 li = (q-vec2(0.,1.5765))/vec2(.017,.0055); al *= 1.-.22*exp(-dot(li,li))*front;
+  vec2 ck = (q-vec2(.042,1.622))/vec2(.021,.018); al *= mix(vec3(1.), vec3(1.16,.90,.86), exp(-dot(ck,ck))*front);
+  // Beards and stubble.
+  if(isShort && fract(R.z*5.7+R.y*3.3) < .46){
+    float full = step(fract(R.x*8.1+R.w*2.9), .5); float line = 1.606 + .9*max(q.x-.036,0.)*step(q.x,.09);
+    float m = smoothstep(line+.007, line-.006, p.y)*smoothstep(1.5,1.55,p.y); m = max(m, .8*blob(q-vec2(0.,1.6045), vec2(.027,.0050), aa+.002));
+    al = mix(al, hair*1.3+.004, m*mix(.32,.80,full)*step(-.012,p.z));
+  }
+  // Mouth: closed with a smile, or wide open on a loud line.
+  float smile = .15 + .75*fract(R.w*9.3+R.x*4.1); float my = 1.5925 + smile*q.x*q.x*(9.+9.*sing); float open = .0145*sing; float w = .0215 + .003*smile - .003*sing;
+  vec3 lip = mix(al*vec3(.92,.58,.56), vec3(.30,.05,.06)*(.4+luma(al)*1.6), isShort ? .08 : .45*fract(R.y*7.7));
+  float lips = blob(vec2(q.x, p.y-my+open*.55), vec2(w+.0025, .0072+open*1.12), aa*.8)*front; al = mix(al, lip, lips*.9*max(near,.35));
+  float gap = blob(vec2(q.x, p.y-my+open*.55), vec2(w*(.96-.10*sing), .0011+open), aa*.7)*front; vec3 inside = vec3(.030,.008,.009);
+  inside = mix(inside, vec3(.62,.60,.55), smoothstep(-.0012,.0012, p.y-(my+open*.45-.0052))*step(.003,open)*step(q.x,.0165));
+  inside = mix(inside, vec3(.30,.09,.09), smoothstep(.0,1.,blob(vec2(q.x, p.y-my+open*1.35), vec2(.012,.0058), .002))*step(.006,open));
+  al = mix(al, inside, gap*max(near,.3)); shine = max(shine, lips*.35);
+  // Eyes: white, iris, pupil, lashes; a blink now and then.
+  float bl = fract(time*(.17+.12*R.z)+R.w*7.); float lid = 1.-smoothstep(.0,.012,bl)*(1.-smoothstep(.022,.04,bl)); lid = min(lid, 1.-.32*sing);
+  vec2 e = q-eye; e.y += e.x*e.x*-6.; float white = blob(e, vec2(.0142, .0012+.0052*lid), aa*.7)*front;
+  float iris = blob(vec2(e.x-(p.x > 0. ? 1. : -1.)*set, e.y-.0006), vec2(.0058), aa*.6); float br = fract(R.y*13.1+R.w*3.);
+  vec3 ic = br < .62 ? vec3(.045,.022,.012) : br < .82 ? vec3(.06,.10,.15) : vec3(.07,.09,.045);
+  vec3 ec = mix(vec3(.46,.45,.44), mix(ic, vec3(.004), blob(vec2(e.x-(p.x > 0. ? 1. : -1.)*set, e.y-.0006), vec2(.0026), aa*.6)), iris);
+  al = mix(al, ec, white*max(near,.25)); shine = max(shine, white);
+  float lash = blob(vec2(e.x, e.y-(.0012+.0052*lid)*sqrt(max(1.-e.x*e.x/.000215,0.))), vec2(.0155,.0017), aa*.7)*front; al = mix(al, hair*.5, lash*(isShort ? .55 : .85)*near);
+  // Brows.
+  float bx = (q.x-.0335)/.0185; float by = 1.6770 + .0035*(1.-bx*bx) - .0012*bx + .0035*sing; float brow = blob(vec2(q.x-.0335, p.y-by), vec2(.0185, isShort ? .0036 : .0025), aa*.8)*front;
+  al = mix(al, hair*.8, brow*.82*max(near,.4));
+}
 `;

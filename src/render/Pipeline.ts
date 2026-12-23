@@ -124,7 +124,8 @@ export class Pipeline {
           ivec2 k = ivec2(i&1, i>>1); ivec2 q = clamp(b+k, ivec2(0), mx);
           float dh = linDepth(texelFetch(tDepth, ivec2((vec2(q)+.5)*uVolScale), 0).r);
           vec2 bw = mix(1.-f, f, vec2(k));
-          float w = (bw.x*bw.y + 1e-3)/(1e-3 + abs(dh-D)/min(dh,D));
+          // Reject only real jumps in depth. A crowd is all small ones, and light in front of it does not care.
+          float w = (bw.x*bw.y + 1e-3)/(.004 + smoothstep(.12, .7, abs(dh-D)/min(dh,D)));
           acc += texelFetch(tVol, q, 0)*w; ws += w;
         }
         return acc/ws;
@@ -182,7 +183,7 @@ export class Pipeline {
         float l = 0.;
         for(int y=0;y<4;y++) for(int x=0;x<4;x++) l += log(max(luma(textureLod(tLum, (vec2(x,y)+.5)/4., 0.).rgb), 1e-4));
         l = exp(l/16.);
-        float target = uAuto > .5 ? clamp(pow(.085/max(l,.002), .42), .62, 1.75) : 1.;
+        float target = uAuto > .5 ? clamp(pow(.085/max(l,.002), .46), .44, 1.75) : 1.;
         float prev = texelFetch(tPrev, ivec2(0), 0).r;
         if(!(prev > .1 && prev < 10.)) prev = target;
         // Eyes and cameras stop down fast and open up slowly.

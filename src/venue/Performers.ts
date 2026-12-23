@@ -179,6 +179,9 @@ export class Performers {
           else {
             vec3 f = q*vec3(1.2,.7,1.2); float e = .03; float n0 = texture(uNoise3,f).r; vec3 g = vec3(texture(uNoise3,f+vec3(e,0.,0.)).r, texture(uNoise3,f+vec3(0.,e,0.)).r, texture(uNoise3,f+vec3(0.,0.,e)).r)-n0; N = normalize(N-g*3.2);
             if(vS > 3.5) al = vec3(.015);
+            // Dancers wear pale costumes that take on the colour of the lights.
+            else if(vI > .5) al = vec3(.34,.35,.37);
+            else al = vec3(.075,.075,.085);
             // Light piping sewn into the costume.
             vec3 b = normalize(vB); float w = 0.; float sd = vO.x < 0. ? -1. : 1.;
             if(vPart > 1.5 && vPart < 5.5) w = led(b.z-.05, .20)*step(.3, b.x*sd);
@@ -189,7 +192,7 @@ export class Performers {
           }
           vec3 K = normalize(vec3(0.,26.,30.)-vP);
           vec3 E = uAmbient*(1.+.3*N.y) + fromSources(vP, N, .25) + fromAbove(vP)*.22*(.4+.6*max(N.y,0.));
-          E += (vI < .5 ? uKey : uKey*.6 + uLine.rgb*.30*uLine.w + luma(uLine.rgb)*.25 + srcCol(5)*.16)*max(dot(N,K)+.2,0.)/1.2;
+          E += (vI < .5 ? uKey*1.7 + luma(uLine.rgb)*.12 : uKey*.6 + uLine.rgb*.30*uLine.w + luma(uLine.rgb)*.25 + srcCol(5)*.16)*max(dot(N,K)+.2,0.)/1.2;
           vec3 c = al*E*1.35 + specSources(vP,N,V,gl)*sp*(.2+al) + emi;
           float rim = pow(1.-max(dot(N,V),0.),3.); c += (srcCol(0)*.05+srcCol(5)*.09)*rim*(.05+al);
           if(vS > 7.5){

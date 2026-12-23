@@ -202,6 +202,11 @@ export class Screens {
     this.avgScene.add(am);
   }
 
+  /** Is there writing on the main wall? */
+  get words() {
+    return this.textOn > 0;
+  }
+
   setSize(w: number, h: number) {
     if (this.rt.width === w) return;
     this.rt.setSize(w, h);

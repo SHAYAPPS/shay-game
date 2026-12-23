@@ -47,6 +47,8 @@ export function ledMaterial(source: 'content' | 'imag'): THREE.ShaderMaterial {
         // Snap to the diode grid when near enough to see it.
         vec2 uv = vUv + (dFdx(vUv)*0.) ;
         vec3 c = ${source === 'content' ? 'texture(uContent, uv).rgb' : 'texture(uImag, uv).rgb'};
+        // A diode cannot be brighter than full on; keep its colour when the picture asks for more.
+        float mx = max(c.r, max(c.g, c.b)); if(mx > .55) c *= (.55 + .45*(1.-exp((.55-mx)/.45)))/mx;
         vec2 q = fract(px)-.5; float r = length(q);
         float dotm = smoothstep(.46,.22,r)*2.3;
         c *= mix(1., dotm, close*.85);

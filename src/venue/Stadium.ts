@@ -144,10 +144,15 @@ export class Stadium {
               alb *= .5+.5*cushion;
             } else {
               // Stretched membrane roof, glowing with whatever is happening underneath.
-              float rib = smoothstep(.02,.06,abs(fract(u/9.2)-.5)*2.*.5); float d = length(vec2(vP.x, max(vP.z-${BOWL.zc.toFixed(1)},0.)));
-              float inner = 1.-smoothstep(68., 116., d);
+              float d = length(vec2(vP.x, max(vP.z-${BOWL.zc.toFixed(1)},0.)));
+              float t = clamp((d-${(BOWL.A + BOWL.roof.d0).toFixed(1)})/${(BOWL.roof.d1 - BOWL.roof.d0).toFixed(1)}, 0., 1.);
+              vec2 g = vec2(u/9.2, t*5.); vec2 f = abs(fract(g)-.5)*2.;
+              float frame = (1.-smoothstep(.88,.96,f.x))*(1.-smoothstep(.90,.98,f.y));
+              float cushion = .5+.5*(1.-f.x*f.x)*(1.-f.y*f.y);
               vec3 glow = srcCol(5)*.55 + uSrcCol[7]*.20 + uSrcCol[6]*.02 + uFacA*uFac.x*.05;
-              emi = glow*(.10+.90*inner)*(.45+.55*rib)*(gl_FrontFacing ? .5 : .5);
+              // Brightest at the lip, where the light escapes from the bowl.
+              emi = glow*(.018+.62*exp(-t*3.6))*frame*cushion*(.6+.8*hash21(floor(g)+3.));
+              alb *= .35+.65*frame;
             }
           }`,
       }),

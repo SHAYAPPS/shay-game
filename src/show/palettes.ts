@@ -51,12 +51,30 @@ export interface PaletteSet {
   tension: Palette;
 }
 
+/** Where the leading colour sits on the colour wheel, 0..1. */
+function hue(p: Palette): number {
+  const [r, g, b] = p.c[0];
+  const m = Math.max(r, g, b);
+  const d = m - Math.min(r, g, b);
+  if (d < 1e-3) return 0;
+  const h = m === r ? (g - b) / d : m === g ? 2 + (b - r) / d : 4 + (r - g) / d;
+  return (((h / 6) % 1) + 1) % 1;
+}
+/** 0 for the same hue, 1 for opposite ones. */
+const apart = (a: Palette, b: Palette) => {
+  const d = Math.abs(hue(a) - hue(b));
+  return Math.min(d, 1 - d) * 2;
+};
+
 /** Choose colours that suit the song: warm for warm keys, cold for dark ones, artwork first. */
 export function choosePalettes(rng: Rng, mood: number, drive: number, art: Palette | null): PaletteSet {
-  const score = (p: Palette, warm: number, bright: number) => -Math.abs(p.warm - warm) * 1.1 - Math.abs(p.bright - bright) + rng.range(0, 0.55);
+  // Fit counts, but so does contrast with what the song already uses, or every section looks the same.
   const top = (warm: number, bright: number, not: Palette[]) =>
     PALETTES.filter((p) => !not.includes(p) && p.name !== 'White heat')
-      .map((p) => ({ p, s: score(p, warm, bright) }))
+      .map((p) => ({
+        p,
+        s: -Math.abs(p.warm - warm) * 1.1 - Math.abs(p.bright - bright) + rng.range(0, 0.8) + 0.5 * Math.min(1, ...not.map((q) => apart(p, q))),
+      }))
       .sort((a, b) => b.s - a.s)[0].p;
   const lean = rng.chance(0.5) ? 1 : -1;
   const main = art ?? top(mood * 0.7 + rng.range(0, 0.35), mood, []);

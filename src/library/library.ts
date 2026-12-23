@@ -54,10 +54,10 @@ export interface Imported {
 
 const demo = (id: string, title: string, duration: number, seed: number): Track => ({ id: `demo-${id}`, title, artist: 'The House Band', album: 'Headliner', duration, url: `music/${id}.mp3`, seed });
 export const DEMOS: Track[] = [
-  demo('afterglow', 'Afterglow', 213.8, 5),
-  demo('neon-avenue', 'Neon Avenue', 188.2, 12),
-  demo('hold-the-light', 'Hold the Light', 187.1, 3),
-  demo('breaker', 'Breaker', 175.3, 8),
+  demo('afterglow', 'Afterglow', 213.8, 220),
+  demo('neon-avenue', 'Neon Avenue', 188.2, 407),
+  demo('hold-the-light', 'Hold the Light', 187.1, 786),
+  demo('breaker', 'Breaker', 175.3, 883),
 ];
 const HOUSE: Playlist = { id: 'house', name: 'House band', tracks: DEMOS.map((t) => t.id), fixed: true };
 export const MY_SONGS = 'mine';

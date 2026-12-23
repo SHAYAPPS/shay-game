@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { pick } from '../render/shared';
+import { pick, U } from '../render/shared';
 import { G_COMMON, G_DEPTH, G_HAZE } from '../render/glsl';
 import { fract, hash1, smooth, TAU, tri } from '../core/math';
 import { BSTAGE } from '../venue/layout';
@@ -8,7 +8,7 @@ import type { Beams } from './Beams';
 import type { Flares } from './Flares';
 
 const SEGS = 72;
-const GAIN = 1.0;
+const GAIN = 0.42;
 const CAP = 24;
 
 const TOP = [-17.2, -11.5, -5.8, 0, 5.8, 11.5, 17.2].map((x) => [x, 27.9, -58.4] as const);
@@ -119,14 +119,18 @@ export class Lasers {
       const c = s.color;
       const k = s.lv * power;
       const sp = s.spread;
+      // Next to a camera the operator turns them down: up close they only burn the picture out.
+      const cam = U.uCam.value;
+      const near = (p: readonly [number, number, number]) => 0.1 + 0.9 * smooth(5, 19, Math.hypot(p[0] - cam.x, p[1] - cam.y, p[2] - cam.z));
       const ray = (p: readonly [number, number, number], yaw: number, pitch: number, v = 1, len = 170) => {
         const cp = Math.cos(pitch);
-        const g = GAIN * k * v;
-        beams.push(p[0], p[1], p[2], Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, c[0] * g, c[1] * g, c[2] * g, 0.022, 0.00045, len, 0.35, 0.95, 0.004);
+        const g = GAIN * k * v * near(p);
+        beams.push(p[0], p[1], p[2], Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, c[0] * g, c[1] * g, c[2] * g, 0.011, 0.0003, len, 0.35, 0.95, 0.004);
       };
       const eye = (p: readonly [number, number, number], yaw: number, pitch: number, v = 1) => {
         const cp = Math.cos(pitch);
-        flares.push(p[0], p[1], p[2] + 0.1, 0.1, Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, 0.12, c[0] * k * v, c[1] * k * v, c[2] * k * v);
+        const g = k * v * near(p);
+        flares.push(p[0], p[1], p[2] + 0.1, 0.1, Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, 0.12, c[0] * g, c[1] * g, c[2] * g);
       };
       const x = b * s.rate;
       switch (s.kind) {

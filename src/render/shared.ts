@@ -46,7 +46,7 @@ export const U = {
   /** Picture on the LED walls, and the live camera feed on the side screens. */
   uContent: { value: null as THREE.Texture | null },
   uImag: { value: null as THREE.Texture | null },
-  uScreenGain: { value: 3 },
+  uScreenGain: { value: 2.1 },
 };
 
 export type SharedUniforms = typeof U;

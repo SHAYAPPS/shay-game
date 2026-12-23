@@ -38,9 +38,12 @@ void main(){
   // Never let a beam get thinner than a pixel: widen it and let the energy spread out instead.
   float z0 = max(dot(iPos-uCam,uCamFwd), .5), z1 = max(dot(iPos+d*L-uCam,uCamFwd), .5);
   float R0 = max(iPar.x, uPx*z0), R1 = max(iPar.x + iPar.y*L, uPx*z1);
-  float tn = max((R1-R0)/L, .0012);
+  float tn = max((R1-R0)/L, .0003);
   fPar = vec4(R0, tn, L, iPar.w);
-  fPos = iPos; fDir = d; fCol = iCol; fExt = iExt; fS = s; fT = t;
+  // A camera standing inside a cone would see nothing but its colour. Ease that light off instead.
+  float a0 = R0/tn; vec3 q = uCam - iPos + d*a0; float hq = dot(q,d);
+  float inside = (1.-smoothstep(.5,1.5,length(q-d*hq)/(tn*max(hq,.1))))*smoothstep(a0,a0+3.,hq)*(1.-smoothstep(a0+L*.7,a0+L,hq));
+  fPos = iPos; fDir = d; fCol = iCol*(1.-.75*inside); fExt = iExt; fS = s; fT = t;
   float r = (R0 + tn*L*position.z)*1.09 + .01;
   vec3 w = iPos + d*(position.z*L) + (s*position.x + t*position.y)*r;
   vW = w;

@@ -35,12 +35,12 @@ export class Imag {
       uniforms: {
         tR: { value: this.raw.texture }, uContent: U.uContent, uTime: U.uTime, uBeat: U.uBeat,
         uMode: { value: 0 }, uA: { value: new THREE.Vector3(1, 1, 1) }, uB: { value: new THREE.Vector3(1, 1, 1) }, uW: { value: new THREE.Vector3(1, 1, 1) },
-        uK: { value: 0 }, uLevel: { value: 1 }, uHazeCol: { value: new THREE.Vector3() },
+        uK: { value: 0 }, uAside: { value: 0 }, uLevel: { value: 1 }, uHazeCol: { value: new THREE.Vector3() },
       },
       vertexShader: V_FULLSCREEN,
       fragmentShader: /* glsl */ `
         precision highp float; ${G_COMMON} in vec2 vUv; out vec4 o;
-        uniform sampler2D tR, uContent; uniform int uMode; uniform vec3 uA, uB, uW, uHazeCol; uniform float uK, uLevel, uTime, uBeat;
+        uniform sampler2D tR, uContent; uniform int uMode; uniform vec3 uA, uB, uW, uHazeCol; uniform float uK, uLevel, uTime, uBeat, uAside;
         vec3 feed(vec2 u){ vec3 c = texture(tR, u).rgb; c += uHazeCol*(.35+.65*u.y); return c/(1.+.35*luma(c)); }
         void main(){
           vec2 u = vUv; vec3 c;
@@ -53,7 +53,7 @@ export class Imag {
             // Split and slipped into strips on the beat.
             float s = floor(u.y*9.); float k = (hash21(vec2(s, floor(uBeat*2.)))-.5)*.22*uK; vec2 v = vec2(fract(u.x+k), u.y); c = vec3(feed(v+vec2(.014*uK,0.)).r, feed(v).g, feed(v-vec2(.014*uK,0.)).b)*1.3;
           } else if(uMode == 4){ vec2 v = vec2(abs(u.x-.5)*2., u.y); v.x = v.x*.5; c = feed(vec2(.25+v.x, u.y))*1.25; }
-          else { vec2 v = vec2(.5 + (u.x-.5)*.27, u.y*.8+.1); c = texture(uContent, v).rgb*.95; }
+          else { vec2 v = vec2(.5 + uAside*.355 + (u.x-.5)*.27, u.y*.8+.1); c = texture(uContent, v).rgb*.95; }
           o = vec4(max(c,0.)*uLevel*.62, 1.);
         }`,
       depthTest: false,
@@ -65,7 +65,8 @@ export class Imag {
     this.post.add(q);
   }
 
-  update(run: Runner, sig: Signals, time: number, safe: boolean) {
+  /** `words`: the main wall is showing text right now. */
+  update(run: Runner, sig: Signals, time: number, safe: boolean, words: boolean) {
     // A new shot every eight beats, sooner at a peak.
     const cue = run.cue;
     const peak = cue?.kind === 'drop' || cue?.kind === 'chorus';
@@ -83,6 +84,7 @@ export class Imag {
     u.uB.value.set(p[1][0], p[1][1], p[1][2]);
     u.uW.value.set(p[3][0], p[3][1], p[3][2]);
     u.uK.value = sig.kick;
+    u.uAside.value = words ? 1 : 0;
     u.uLevel.value = run.screen.level * (sig.playing ? 1 : 0.8);
     const s = U.uSrcCol.value[5];
     u.uHazeCol.value.set(s.x, s.y, s.z).multiplyScalar(0.045);

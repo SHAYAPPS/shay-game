@@ -108,7 +108,7 @@ export class World {
     this.performers.key.value.set(kr, kg, kb).multiplyScalar(0.8);
     this.performers.update(sig, this.runner, dt, this.time);
     this.screens.update(this.runner, sig, dt, this.time, o.safe);
-    this.imag.update(this.runner, sig, this.time, o.safe);
+    this.imag.update(this.runner, sig, this.time, o.safe, this.screens.words);
   }
 
   draw(dt: number) {

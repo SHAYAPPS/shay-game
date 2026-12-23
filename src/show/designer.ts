@@ -274,8 +274,8 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
 
 // -------------------------------------------------------------------- helpers
 
-const rotate = (p: Palette): Palette => ({ ...p, c: [p.c[1], p.c[2], p.c[0], p.c[3]] });
-const swap = (p: Palette): Palette => ({ ...p, c: [p.c[1], p.c[0], p.c[2], p.c[3]] });
+export const rotate = (p: Palette): Palette => ({ ...p, c: [p.c[1], p.c[2], p.c[0], p.c[3]] });
+export const swap = (p: Palette): Palette => ({ ...p, c: [p.c[1], p.c[0], p.c[2], p.c[3]] });
 
 function snapTo(times: Float32Array, t: number): number {
   let best = t;
@@ -340,7 +340,7 @@ function shotsFor(s: Section, part: number, half: number, finale: boolean, rng: 
 }
 
 /** A sibling of a look: same lamps, answering movement. */
-function vary(l: Look, r: Rng, peak: boolean): Look {
+export function vary(l: Look, r: Rng, peak: boolean): Look {
   const g: Look['g'] = {};
   const mode = r.int(0, 3);
   for (const k of Object.keys(l.g) as (keyof Look['g'])[]) {

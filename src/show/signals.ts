@@ -1,5 +1,5 @@
-import { clamp, sat } from '../core/math';
-import type { SongMap } from '../audio/analysis/types';
+import { clamp, sat } from '../core/math.ts';
+import type { SongMap } from '../audio/analysis/types.ts';
 
 /** Everything the show needs to know about "right now", whether from a learned song or a live input. */
 export interface Signals {

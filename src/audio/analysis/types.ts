@@ -26,6 +26,8 @@ export interface Section {
 export interface SongMap {
   version: number;
   duration: number;
+  /** Loudness as people hear it, in LUFS (roughly), so every song can be played equally loud. */
+  level: number;
   bpm: number;
   /** 0..1: how steady and certain the beat is. */
   beatConfidence: number;
@@ -68,5 +70,5 @@ export interface SongMap {
   waveLow: Uint8Array;
 }
 
-export const MAP_VERSION = 6;
+export const MAP_VERSION = 7;
 export const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];

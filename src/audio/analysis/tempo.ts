@@ -1,4 +1,4 @@
-import { FPS } from './features.ts';
+import { FPS, whiten } from './features.ts';
 
 const TAU = Math.PI * 2;
 
@@ -323,3 +323,12 @@ export function trackBeats(onset: Float32Array, onLow: Float32Array, onMid: Floa
 }
 
 export { smooth as smoothCurve };
+
+/** The tempo of an excerpt from a live source: same method, but it only has to hold for the last few seconds. */
+export function hearTempo(e: { onset: Float32Array; low: Float32Array; mid: Float32Array; high: Float32Array; seconds: number }) {
+  const b = trackBeats(whiten(e.onset), whiten(e.low), whiten(e.mid), whiten(e.high), e.seconds);
+  const T = 60 / b.bpm;
+  let last = b.times[b.times.length - 1] ?? 0;
+  while (last + T <= e.seconds) last += T;
+  return { bpm: b.bpm, confidence: b.confidence, last: e.seconds - last };
+}

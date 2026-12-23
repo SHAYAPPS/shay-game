@@ -62,6 +62,40 @@ const cosine = (a: Float32Array, i: number, b: Float32Array, j: number, d: numbe
   return x / Math.sqrt(p * q);
 };
 
+/** Integrated loudness: bass counts less than it measures, and pauses do not count at all. */
+function loudness(left: Float32Array, right: Float32Array | null, sr: number): number {
+  const hop = Math.round(sr * 0.4);
+  const n = Math.floor(left.length / hop);
+  const p = new Float64Array(Math.max(1, n));
+  for (const x of right ? [left, right] : [left, left]) {
+    const k = Math.exp((-2 * Math.PI * 60) / sr);
+    const s = Math.exp((-2 * Math.PI * 1500) / sr);
+    let hp = 0;
+    let last = 0;
+    let lp = 0;
+    for (let b = 0; b < n; b++) {
+      let e = 0;
+      for (let i = b * hop, z = i + hop; i < z; i++) {
+        hp = k * (hp + x[i] - last);
+        last = x[i];
+        lp = hp + (lp - hp) * s;
+        // Highs up by about 4 dB above 1.5 kHz.
+        const y = hp + (hp - lp) * 0.58;
+        e += y * y;
+      }
+      p[b] += e / hop;
+    }
+  }
+  const mean = (min: number) => {
+    let s = 0;
+    let c = 0;
+    for (const v of p) if (v > min) { s += v; c++; }
+    return c ? s / c : 1e-9;
+  };
+  const db10 = (v: number) => -2.8 + 10 * Math.log10(v + 1e-12);
+  return db10(mean(mean(1e-7) * 0.1));
+}
+
 export interface AnalyzeInput {
   left: Float32Array;
   right: Float32Array | null;
@@ -269,6 +303,7 @@ export async function analyzeSong(
   return {
     version: MAP_VERSION,
     duration,
+    level: loudness(left, right, inp.sampleRate),
     bpm: Math.round(beat.bpm * 100) / 100,
     beatConfidence: beat.confidence,
     steady: beat.steady,

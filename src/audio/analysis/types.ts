@@ -68,5 +68,5 @@ export interface SongMap {
   waveLow: Uint8Array;
 }
 
-export const MAP_VERSION = 5;
+export const MAP_VERSION = 6;
 export const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];

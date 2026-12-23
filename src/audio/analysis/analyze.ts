@@ -92,7 +92,7 @@ export async function analyzeSong(
   const onLow = whiten(f.onLow);
   const onMid = whiten(f.onMid);
   const onHigh = whiten(f.onHigh);
-  const beat = trackBeats(on, onLow, duration);
+  const beat = trackBeats(on, onLow, onMid, onHigh, duration);
   const beats = beat.times;
 
   await progress(0.82, 'Counting bars');
@@ -105,20 +105,39 @@ export async function analyzeSong(
   const barEnd = (i: number) => (i + 1 < nBars ? barsList[i + 1] : Math.min(duration, barsList[i] + barLen));
 
   await progress(0.88, 'Mapping sections');
+  const kicksF = peaks(onLow, 1.7, Math.round(FPS * 0.13));
+  const midHigh = new Float32Array(f.n);
+  for (let i = 0; i < f.n; i++) midHigh[i] = onMid[i] * 0.7 + onHigh[i] * 0.6;
+  const snaresF = peaks(midHigh, 2.3, Math.round(FPS * 0.13));
+  const hatsF = peaks(onHigh, 1.35, Math.round(FPS * 0.075));
+  // Drum hits per second in each bar.
+  const hitsIn = (list: number[], a: number, b: number) => {
+    let lo = 0;
+    let hi = list.length;
+    while (lo < hi) {
+      const m = (lo + hi) >> 1;
+      if (list[m] < a) lo = m + 1;
+      else hi = m;
+    }
+    let c = 0;
+    while (lo + c < list.length && list[lo + c] < b) c++;
+    return c;
+  };
   // One row of numbers per bar.
   const loudDb = f.rms.map((v) => Math.max(-60, db(v)));
-  const raw = { loud: [] as number[], low: [] as number[], high: [] as number[], busy: [] as number[], bright: [] as number[] };
+  const raw = { loud: [] as number[], low: [] as number[], mid: [] as number[], high: [] as number[], busy: [] as number[], bright: [] as number[] };
   const D = 12 + 12 + 4;
   const feat = new Float32Array(nBars * D);
   for (let i = 0; i < nBars; i++) {
     const a = Math.max(0, Math.min(f.n - 1, Math.round(barsList[i] * FPS)));
     const b = Math.max(a + 1, Math.min(f.n, Math.round(barEnd(i) * FPS)));
-    let l = 0, lo = 0, hi = 0, bu = 0, br = 0, ol = 0, om = 0, oh = 0;
+    let l = 0, p = 0, lo = 0, mi = 0, hi = 0, br = 0, ol = 0, om = 0, oh = 0;
     for (let k = a; k < b; k++) {
       l += loudDb[k];
+      p += f.rms[k] ** 2;
       lo += f.low[k] + f.sub[k] * 0.8;
+      mi += f.mid[k];
       hi += f.high[k];
-      bu += Math.min(on[k], 4);
       br += f.centroid[k];
       ol += Math.min(onLow[k], 4);
       om += Math.min(onMid[k], 4);
@@ -126,10 +145,12 @@ export async function analyzeSong(
       for (let q = 0; q < NB; q++) feat[i * D + Math.floor(q / 3)] += f.bands[k * NB + q] / 3;
     }
     const m = b - a;
-    raw.loud.push(l / m);
+    // By power, so one beat of silence does not make a loud bar look quiet.
+    raw.loud.push(Math.max(-60, 10 * Math.log10(p / m + 1e-9)));
     raw.low.push(db(lo / m));
+    raw.mid.push(db(mi / m));
     raw.high.push(db(hi / m));
-    raw.busy.push(bu / m);
+    raw.busy.push(((hitsIn(kicksF, a, b) * 0.7 + hitsIn(snaresF, a, b) + hitsIn(hatsF, a, b)) * FPS) / m);
     raw.bright.push(br / m);
     for (let q = 0; q < 12; q++) feat[i * D + q] /= m;
     const ca = Math.max(0, Math.floor((barsList[i] * SR) / f.chromaHop));
@@ -159,17 +180,13 @@ export async function analyzeSong(
   const lowN = Float32Array.from(raw.low, (v) => clamp01((v - (lowTop - 20)) / 20));
   const busyN = norm(raw.busy);
   const highN = norm(raw.high.map((v) => Math.max(v, percentile(raw.high, 0.92) - 24)));
+  // A groove can be as loud as a chorus; what a chorus adds is a full middle: chords, voices, leads.
+  const midN = norm(raw.mid.map((v) => Math.max(v, percentile(raw.mid, 0.92) - 18)));
   const brightN = norm(raw.bright);
   const barE = new Float32Array(nBars);
-  for (let i = 0; i < nBars; i++) barE[i] = loudN[i] * 0.4 + lowN[i] * 0.27 + busyN[i] * 0.15 + highN[i] * 0.18;
+  for (let i = 0; i < nBars; i++) barE[i] = loudN[i] * 0.32 + lowN[i] * 0.23 + midN[i] * 0.18 + busyN[i] * 0.12 + highN[i] * 0.15;
 
   const bounds = segment(feat, D, nBars, barE, lowN);
-  const kicksF = peaks(onLow, 1.7, Math.round(FPS * 0.13));
-  const midHigh = new Float32Array(f.n);
-  for (let i = 0; i < f.n; i++) midHigh[i] = onMid[i] * 0.7 + onHigh[i] * 0.6;
-  const snaresF = peaks(midHigh, 2.3, Math.round(FPS * 0.13));
-  const hatsF = peaks(onHigh, 1.35, Math.round(FPS * 0.075));
-
   // How regular is the kick on every beat?
   let hits = 0;
   let strongBeats = 0;
@@ -190,7 +207,7 @@ export async function analyzeSong(
   const { sections, drops } = label(bounds, { feat, D, nBars, barE, lowN, busyN, brightN, highN, loudN }, barsList, barEnd, duration, style);
 
   await progress(0.95, 'Marking the big moments');
-  const stops = findStops(f, duration, beat.bpm);
+  const stops = findStops(f, duration, beat.bpm, drops);
   const accents = findAccents(on, onHigh, onLow, beat.bpm);
 
   // Curves for the visuals.
@@ -244,7 +261,7 @@ export async function analyzeSong(
   }
 
   const meanBright = percentile(f.centroid, 0.5);
-  const drive = clamp01(0.45 * clamp01(percentile(raw.busy, 0.7) / 1.0) + 0.3 * beat.confidence + 0.25 * clamp01((percentile(raw.loud, 0.7) + 30) / 20));
+  const drive = clamp01(0.45 * clamp01(percentile(raw.busy, 0.7) / 11) + 0.3 * beat.confidence + 0.25 * clamp01((percentile(raw.loud, 0.7) + 30) / 20));
   const mood = clamp01((minor ? 0.32 : 0.66) + (beat.bpm - 115) / 320 + (meanBright - 2300) / 9000);
   const toT = (a: number[]) => Float32Array.from(a, (i) => Math.max(0, i / FPS + 0.0085));
 
@@ -512,8 +529,9 @@ function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number)
   const range = eTop - eLow;
   const danceable = style === 'electronic' || style === 'hiphop';
 
-  // The peaks of the song.
-  const high = (s: Seg) => rel(s.e) > 0.66 && s.low > 0.5;
+  // The peaks of the song: loud, and close to the loudest part there is.
+  const summit = Math.max(...segs.filter((s) => s.b - s.a >= 4).map((s) => rel(s.e)), 0);
+  const high = (s: Seg) => rel(s.e) > Math.max(0.62, summit * 0.8) && s.low > 0.5;
   const dropBars: { bar: number; power: number }[] = [];
   for (let i = 0; i < segs.length; i++) {
     const s = segs[i];
@@ -534,43 +552,41 @@ function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number)
   }
 
   // Tension before each peak: rising noise and brightness, or the bass pulled away.
-  const outSegs: Seg[] = [];
-  segs.forEach((s, i) => {
-    const nx = segs[i + 1];
-    const isDrop = nx && dropBars.some((q) => q.bar === nx.a);
-    if (!isDrop || s.kind || i === 0 && s.b - s.a <= 4) {
-      outSegs.push(s);
-      return;
-    }
-    const len = s.b - s.a;
+  for (const { bar } of dropBars) {
+    const i = segs.findIndex((s) => s.a === bar);
+    if (i < 1 || segs[i - 1].kind) continue;
+    // A build may run through several stretches, but never back into an earlier peak.
+    let from = i - 1;
+    while (from > 0 && !segs[from - 1].kind) from--;
+    const start = segs[from].a;
+    if (start === 0 && bar <= 4) continue;
+    const after = avg(d.lowN, bar, Math.min(segs[i].b, bar + 4));
     let bestL = 0;
     let bestS = 0.16;
     for (const L of [4, 8, 16]) {
-      if (L > len) continue;
-      const a = s.b - L;
-      const rise = trend(d.brightN, a, s.b) * 0.8 + trend(d.busyN, a, s.b) * 0.8 + trend(d.highN, a, s.b) * 0.9 + trend(d.loudN, a, s.b) * 0.5;
-      const hollow = Math.max(0, avg(d.lowN, nx.a, Math.min(nx.b, nx.a + 4)) - avg(d.lowN, a, s.b));
-      const v = rise * 0.6 + hollow * 0.45 + (L === 8 ? 0.06 : 0);
+      const a = bar - L;
+      if (a < start) continue;
+      const rise = trend(d.brightN, a, bar) * 0.8 + trend(d.busyN, a, bar) * 0.8 + trend(d.highN, a, bar) * 0.9 + trend(d.loudN, a, bar) * 0.5;
+      const hollow = Math.max(0, after - avg(d.lowN, a, bar));
+      // A real build starts where something else begins.
+      const edge = segs.some((s) => s.a === a) ? 0.08 : 0;
+      // Missing bass alone is just a quiet verse; tension has to climb.
+      if (rise < (danceable ? 0.1 : 0.22)) continue;
+      const v = rise * 0.6 + Math.min(0.5, hollow) * 0.45 + (L === 8 ? 0.06 : L === 16 ? -0.2 : 0) + edge;
       if (v > bestS) {
         bestS = v;
         bestL = L;
       }
     }
-    if (!bestL) {
-      outSegs.push(s);
-      return;
-    }
-    if (len - bestL < 3) {
-      s.kind = 'build';
-      outSegs.push(s);
-    } else {
-      const a = mk(s.a, s.b - bestL);
-      const b = mk(s.b - bestL, s.b);
-      b.kind = 'build';
-      outSegs.push(a, b);
-    }
-  });
-  segs = outSegs;
+    if (!bestL) continue;
+    let a = bar - bestL;
+    // Do not leave a crumb of a section in front.
+    for (const s of segs) if (s.a > a - 3 && s.a < a && s.a >= start) a = s.a;
+    const build = mk(a, bar);
+    build.kind = 'build';
+    const before = segs.slice(0, i).filter((s) => s.a < a).map((s) => (s.b > a ? { ...mk(s.a, a), kind: s.kind } : s));
+    segs = [...before, build, ...segs.slice(i)];
+  }
 
   segs.forEach((s, i) => {
     if (s.kind) return;
@@ -633,7 +649,7 @@ function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number)
   return { sections, drops };
 }
 
-function findStops(f: Features, duration: number, bpm: number): [number, number][] {
+function findStops(f: Features, duration: number, bpm: number, drops: number[]): [number, number][] {
   const out: [number, number][] = [];
   const n = f.n;
   const w = Math.round(FPS * 2.5);
@@ -654,7 +670,22 @@ function findStops(f: Features, duration: number, bpm: number): [number, number]
       i = j + 1;
     } else i++;
   }
-  return out;
+  // The held breath before a drop is the most important silence of all, even when an echo hangs in it.
+  const beat = 60 / bpm;
+  for (const d of drops) {
+    if (out.some((s) => s[1] > d - beat && s[0] < d + 0.1)) continue;
+    const e = Math.round(d * FPS);
+    const from = Math.max(0, e - Math.round(FPS * beat * 12));
+    const near = Math.max(0, e - Math.round(FPS * beat * 4));
+    let m = 0;
+    for (let k = from; k < near; k++) m += f.rms[k] / Math.max(1, near - from);
+    let j = e - 2;
+    while (j > near && f.rms[j] > m * 0.3 && e - j < FPS * 0.1) j--;
+    let i0 = j;
+    while (i0 > near && f.rms[i0 - 1] < m * 0.3) i0--;
+    if (m > 0.04 && (j - i0) / FPS >= Math.max(0.14, beat * 0.35)) out.push([i0 / FPS, d]);
+  }
+  return out.sort((a, b) => a[0] - b[0]);
 }
 
 function findAccents(on: Float32Array, hi: Float32Array, lo: Float32Array, bpm: number): number[] {
@@ -719,12 +750,18 @@ function findStyle(f: Features, bpm: number, conf: number, steady: boolean, four
     noisy += f.flat[i];
     if (f.mid[i] > wallAt) wall++;
   }
-  if (loud && noisy / loud > 0.42 && wall / loud > 0.86 && sub < 1 && density > 2.6) return 'rock';
+  const walls = loud ? wall / loud : 0;
+  const hiss = loud ? noisy / loud : 0;
+  if (hiss > 0.42 && walls > 0.86 && sub < 1 && density > 2.6) return 'rock';
+  if (walls > 0.93 && sub < 0.6 && density > 2.8 && flat > 0.3) return 'rock';
   if (conf < 0.1 && density < 1.7) return 'ambient';
+  if (bpm <= 86 && density < 2 && hiss < 0.33) return 'ballad';
   if ((slow < 88 || conf < 0.2) && density < 2.6 && flat < 0.16 && quiet < -15) return 'ballad';
   if (steady && four > 0.72 && bpm > 108) return 'electronic';
+  // Drum and bass never plays four to the floor.
+  if (steady && bpm >= 160 && bpm <= 182 && sub > 0.6) return 'electronic';
   if (steady && sub > 1.1 && four < 0.72) return 'hiphop';
-  if (steady && four > 0.6) return 'electronic';
+  if (steady && four > 0.6 && sub > 0.3) return 'electronic';
   if (flat > 0.13 || (!steady && density > 3)) return 'rock';
   return 'pop';
 }

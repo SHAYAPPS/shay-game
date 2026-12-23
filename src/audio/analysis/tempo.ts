@@ -51,7 +51,48 @@ function tone(o: Float32Array, hz: number, a = 0, b = o.length): [number, number
   return [re, im];
 }
 
-export function trackBeats(onset: Float32Array, onLow: Float32Array, duration: number): Beats {
+/** How hard the drums hit at a moment, forgiving a frame or two. */
+function hitAt(o: Float32Array, t: number): number {
+  const c = Math.round(t * FPS);
+  let m = 0;
+  for (let k = c - 2; k <= c + 2; k++) if (k >= 0 && k < o.length) m = Math.max(m, o[k]);
+  return Math.min(m, 5);
+}
+
+/**
+ * Is the count twice too fast or twice too slow? A drummer answers that: when kick and snare only ever land on
+ * every other beat and nothing happens in between, the real beat is half as fast.
+ */
+function octave(times: Float32Array, bpm: number, low: Float32Array, mid: Float32Array, high: Float32Array): 0.5 | 1 | 2 {
+  const n = times.length;
+  if (n < 24) return 1;
+  let on = 1e-6;
+  let between = 0;
+  let drumsOn = 1e-6;
+  let drumsBetween = 0;
+  const side = [1e-6, 1e-6];
+  for (let i = 0; i + 1 < n; i++) {
+    const t = times[i];
+    const h = (t + times[i + 1]) / 2;
+    const d = hitAt(low, t) + hitAt(mid, t);
+    const e = hitAt(low, h) + hitAt(mid, h);
+    drumsOn += d;
+    drumsBetween += e;
+    on += d + hitAt(high, t);
+    between += e + hitAt(high, h);
+    side[i & 1] += d;
+  }
+  const alternate = Math.abs(side[0] - side[1]) / (side[0] + side[1]);
+  if (bpm >= 128) {
+    const empty = 0.35 - between / on;
+    if (alternate + empty * 0.8 + Math.max(0, bpm - 150) * 0.005 > 0.42) return 0.5;
+  }
+  // Drum and bass counted at half speed: a kick, then nothing, with the snares falling in the gaps.
+  if (bpm <= 93 && (drumsBetween / drumsOn > 0.95 || (alternate > 0.45 && drumsBetween / drumsOn > 0.45))) return 2;
+  return 1;
+}
+
+export function trackBeats(onset: Float32Array, onLow: Float32Array, onMid: Float32Array, onHigh: Float32Array, duration: number): Beats {
   const n = onset.length;
   const mix = new Float32Array(n);
   for (let i = 0; i < n; i++) mix[i] = onset[i] + onLow[i] * 0.7;
@@ -124,144 +165,161 @@ export function trackBeats(onset: Float32Array, onLow: Float32Array, duration: n
   let total = 1e-9;
   for (let i = 0; i < n; i++) total += env[i];
 
-  let pick = { f: 2, s: -1 };
-  for (const c of cands.slice(0, 4)) {
-    const f = refine(c.bpm);
-    const [a, b] = tone(env, f);
-    const s = Math.max(0, c.s) * (0.6 + Math.min(1, (Math.hypot(a, b) / total) * 2.4));
-    if (s > pick.s) pick = { f, s };
-  }
-  let f = pick.f;
-
   // Producers work in whole (or half) BPM; snap when the whole song agrees.
-  const rough = f * 60;
-  for (const target of [Math.round(rough), Math.round(rough * 2) / 2]) {
-    const drift = Math.abs(target / 60 - f) * duration * (1 / f);
-    if (Math.abs(target - rough) < 0.09 && drift < 0.045) {
-      f = target / 60;
-      break;
+  const snap = (f: number) => {
+    const rough = f * 60;
+    for (const target of [Math.round(rough), Math.round(rough * 2) / 2]) {
+      const drift = Math.abs(target / 60 - f) * duration * (1 / f);
+      if (Math.abs(target - rough) < 0.09 && drift < 0.045) return target / 60;
     }
-  }
+    return f;
+  };
 
   // 3. Does one fixed grid fit from start to end?
-  const T = 1 / f;
-  const win = Math.round(FPS * 9);
-  const hop = Math.round(FPS * 3);
-  let sr = 0;
-  let si = 0;
-  let sw = 1e-9;
-  let local = 0;
-  let localN = 1e-9;
-  const phases: { t: number; re: number; im: number; w: number }[] = [];
-  for (let a = 0; a + win / 2 < n; a += hop) {
-    const b = Math.min(n, a + win);
-    const [re, im] = tone(env, f, a, b);
-    const m = Math.hypot(re, im);
-    let e = 1e-9;
-    for (let i = a; i < b; i++) e += env[i];
-    const coh = m / e;
-    const w = m * coh;
-    sr += (re / (m + 1e-9)) * w;
-    si += (im / (m + 1e-9)) * w;
-    sw += w;
-    local += coh * e;
-    localN += e;
-    phases.push({ t: (a + b) / 2 / FPS, re, im, w });
-  }
-  const agree = Math.hypot(sr, si) / sw;
-  const coherence = local / localN;
-  const steady = agree > 0.86;
-  const confidence = Math.max(0, Math.min(1, (coherence - 0.12) * 2.6)) * (0.55 + 0.45 * agree);
-
-  // Phase: fold the song onto one beat and find where the hits land.
-  const foldPhase = (env2: Float32Array, freq: number) => {
-    const H = 96;
-    const hist = new Float32Array(H);
-    for (let i = 0; i < n; i++) {
-      const p = (i / FPS) * freq;
-      const q = (p - Math.floor(p)) * H;
-      const j = Math.floor(q);
-      const u = q - j;
-      hist[j % H] += env2[i] * (1 - u);
-      hist[(j + 1) % H] += env2[i] * u;
+  const line = (f: number) => {
+    const win = Math.round(FPS * 9);
+    const hop = Math.round(FPS * 3);
+    let sr = 0;
+    let si = 0;
+    let sw = 1e-9;
+    let local = 0;
+    let localN = 1e-9;
+    for (let a = 0; a + win / 2 < n; a += hop) {
+      const b = Math.min(n, a + win);
+      const [re, im] = tone(env, f, a, b);
+      const m = Math.hypot(re, im);
+      let e = 1e-9;
+      for (let i = a; i < b; i++) e += env[i];
+      const coh = m / e;
+      const w = m * coh;
+      sr += (re / (m + 1e-9)) * w;
+      si += (im / (m + 1e-9)) * w;
+      sw += w;
+      local += coh * e;
+      localN += e;
     }
-    const s = new Float32Array(H);
-    for (let i = 0; i < H; i++) for (let k = -3; k <= 3; k++) s[i] += hist[(i + k + H) % H] * Math.exp(-0.5 * (k / 1.5) ** 2);
-    let bi = 0;
-    for (let i = 0; i < H; i++) if (s[i] > s[bi]) bi = i;
-    const l = s[(bi + H - 1) % H];
-    const r = s[(bi + 1) % H];
-    const off = (0.5 * (l - r)) / (l - 2 * s[bi] + r - 1e-9);
-    return (bi + Math.max(-0.5, Math.min(0.5, off))) / H / freq;
+    return { agree: Math.hypot(sr, si) / sw, coherence: local / localN };
   };
-  const kick = smooth(onLow, 1.0);
-  const forPhase = new Float32Array(n);
-  for (let i = 0; i < n; i++) forPhase[i] = env[i] * 0.5 + kick[i] * 1.1;
+  // Drum patterns can shift their weight between beats, so eighths and sixteenths get a say too. On those a live
+  // drummer drifts apart within seconds while a machine stays locked.
+  const fit = (f: number) => {
+    const a = line(f);
+    const b = line(f * 2);
+    const c = line(f * 4);
+    const d = line(f * 8);
+    const agree = Math.max(a.agree, b.coherence > 0.1 ? b.agree : 0, c.coherence > 0.1 ? c.agree : 0, d.coherence > 0.1 ? d.agree : 0);
+    const coherence = Math.max(a.coherence, 0.62 * b.coherence, 0.5 * c.coherence);
+    const locked = (b.agree > 0.9 && c.agree > 0.9) || (d.agree > 0.9 && d.coherence > 0.1);
+    const human = c.coherence > 0.1 && c.agree < 0.6;
+    return { agree, steady: locked || (a.agree > 0.86 && !human), confidence: Math.max(0, Math.min(1, (coherence - 0.12) * 2.6)) * (0.55 + 0.45 * agree) };
+  };
 
-  // Flux peaks a touch before the ear hears the hit; measured against click tracks.
-  const LATENCY = -0.0085;
-  if (steady) {
-    let t0 = foldPhase(forPhase, f) - LATENCY;
-    t0 = ((t0 % T) + T) % T;
-    // A song that starts right on the beat must not lose its first bar to rounding.
-    if (t0 > T - 0.04) t0 -= T;
-    const count = Math.max(1, Math.floor((duration - t0) / T) + 1);
-    const times = new Float32Array(count);
-    for (let i = 0; i < count; i++) times[i] = Math.max(0, t0 + i * T);
-    return { bpm: f * 60, confidence, steady, times };
+  let pick = { f: 2, s: -1 };
+  for (const c of cands.slice(0, 5)) {
+    const f = snap(refine(c.bpm));
+    const [a, b] = tone(env, f);
+    // The right count stays in step from the first bar to the last.
+    const s = Math.max(0, c.s) * (0.6 + Math.min(1, (Math.hypot(a, b) / total) * 2.4)) * (0.45 + 0.55 * fit(f).agree);
+    if (s > pick.s) pick = { f, s };
   }
+  const first = follow(pick.f);
+  const o = octave(first.times, pick.f * 60, onLow, onMid, onHigh);
+  return o === 1 ? first : follow(pick.f * o);
 
-  // 4. Human timing: follow the drummer with dynamic programming.
-  const P = FPS * T;
-  const back = new Int32Array(n);
-  const cum = new Float32Array(n);
-  let peak = 0;
-  for (let i = 0; i < n; i++) peak = Math.max(peak, forPhase[i]);
-  const tight = 90;
-  const lo = Math.max(1, Math.round(P * 0.62));
-  const hi = Math.round(P * 1.5);
-  const pen = new Float32Array(hi + 1);
-  for (let d = lo; d <= hi; d++) pen[d] = -tight * Math.log(d / P) ** 2;
-  for (let i = 0; i < n; i++) {
-    let b = -1e9;
-    let bj = -1;
-    for (let d = lo; d <= hi && d <= i; d++) {
-      const v = cum[i - d] + pen[d];
-      if (v > b) {
-        b = v;
-        bj = i - d;
+  function follow(f: number): Beats {
+    const T = 1 / f;
+    const { steady, confidence } = fit(f);
+
+    // Phase: fold the song onto one beat and find where the hits land.
+    const foldPhase = (env2: Float32Array, freq: number) => {
+      const H = 96;
+      const hist = new Float32Array(H);
+      for (let i = 0; i < n; i++) {
+        const p = (i / FPS) * freq;
+        const q = (p - Math.floor(p)) * H;
+        const j = Math.floor(q);
+        const u = q - j;
+        hist[j % H] += env2[i] * (1 - u);
+        hist[(j + 1) % H] += env2[i] * u;
+      }
+      const s = new Float32Array(H);
+      for (let i = 0; i < H; i++) for (let k = -3; k <= 3; k++) s[i] += hist[(i + k + H) % H] * Math.exp(-0.5 * (k / 1.5) ** 2);
+      let bi = 0;
+      for (let i = 0; i < H; i++) if (s[i] > s[bi]) bi = i;
+      const l = s[(bi + H - 1) % H];
+      const r = s[(bi + 1) % H];
+      const off = (0.5 * (l - r)) / (l - 2 * s[bi] + r - 1e-9);
+      return (bi + Math.max(-0.5, Math.min(0.5, off))) / H / freq;
+    };
+    const kick = smooth(onLow, 1.0);
+    const forPhase = new Float32Array(n);
+    for (let i = 0; i < n; i++) forPhase[i] = env[i] * 0.5 + kick[i] * 1.1;
+
+    // Flux peaks a touch before the ear hears the hit; measured against click tracks.
+    const LATENCY = -0.0085;
+    if (steady) {
+      let t0 = foldPhase(forPhase, f) - LATENCY;
+      t0 = ((t0 % T) + T) % T;
+      // A song that starts right on the beat must not lose its first bar to rounding.
+      if (t0 > T - 0.04) t0 -= T;
+      const count = Math.max(1, Math.floor((duration - t0) / T) + 1);
+      const times = new Float32Array(count);
+      for (let i = 0; i < count; i++) times[i] = Math.max(0, t0 + i * T);
+      return { bpm: f * 60, confidence, steady, times };
+    }
+
+    // 4. Human timing: follow the drummer with dynamic programming.
+    const P = FPS * T;
+    const back = new Int32Array(n);
+    const cum = new Float32Array(n);
+    let peak = 0;
+    for (let i = 0; i < n; i++) peak = Math.max(peak, forPhase[i]);
+    const tight = 90;
+    const lo = Math.max(1, Math.round(P * 0.62));
+    const hi = Math.round(P * 1.5);
+    const pen = new Float32Array(hi + 1);
+    for (let d = lo; d <= hi; d++) pen[d] = -tight * Math.log(d / P) ** 2;
+    for (let i = 0; i < n; i++) {
+      let b = -1e9;
+      let bj = -1;
+      for (let d = lo; d <= hi && d <= i; d++) {
+        const v = cum[i - d] + pen[d];
+        if (v > b) {
+          b = v;
+          bj = i - d;
+        }
+      }
+      const own = (forPhase[i] / (peak + 1e-9)) * 5;
+      if (bj < 0 || b < 0) {
+        cum[i] = own;
+        back[i] = -1;
+      } else {
+        cum[i] = own + b * 0.998;
+        back[i] = bj;
       }
     }
-    const own = (forPhase[i] / (peak + 1e-9)) * 5;
-    if (bj < 0 || b < 0) {
-      cum[i] = own;
-      back[i] = -1;
-    } else {
-      cum[i] = own + b * 0.998;
-      back[i] = bj;
+    let end = n - 1;
+    for (let i = Math.max(0, n - Math.round(P * 1.5)); i < n; i++) if (cum[i] > cum[end]) end = i;
+    const frames: number[] = [];
+    for (let i = end; i >= 0; i = back[i]) {
+      frames.push(i);
+      if (back[i] < 0) break;
     }
+    frames.reverse();
+    const t: number[] = frames.map((i) => {
+      let b = i;
+      for (let k = -2; k <= 2; k++) if (i + k >= 0 && i + k < n && forPhase[i + k] > forPhase[b]) b = i + k;
+      return b / FPS - LATENCY;
+    });
+    // Light smoothing removes frame quantisation without flattening real pushes and pulls.
+    for (let pass = 0; pass < 2; pass++)
+      for (let i = 1; i < t.length - 1; i++) t[i] = t[i] * 0.6 + (t[i - 1] + t[i + 1]) * 0.2;
+    while (t.length > 1 && t[0] - (t[1] - t[0]) > 0) t.unshift(t[0] - (t[1] - t[0]));
+    while (t.length > 1 && t[t.length - 1] + T < duration) t.push(t[t.length - 1] + (t[t.length - 1] - t[t.length - 2] || T));
+    if (t.length < 2) for (let k = 0; k * T < duration; k++) t[k] = k * T;
+    const span = t[t.length - 1] - t[0];
+    return { bpm: span > 0 ? (60 * (t.length - 1)) / span : f * 60, confidence, steady, times: Float32Array.from(t) };
   }
-  let end = n - 1;
-  for (let i = Math.max(0, n - Math.round(P * 1.5)); i < n; i++) if (cum[i] > cum[end]) end = i;
-  const frames: number[] = [];
-  for (let i = end; i >= 0; i = back[i]) {
-    frames.push(i);
-    if (back[i] < 0) break;
-  }
-  frames.reverse();
-  const t: number[] = frames.map((i) => {
-    let b = i;
-    for (let k = -2; k <= 2; k++) if (i + k >= 0 && i + k < n && forPhase[i + k] > forPhase[b]) b = i + k;
-    return b / FPS - LATENCY;
-  });
-  // Light smoothing removes frame quantisation without flattening real pushes and pulls.
-  for (let pass = 0; pass < 2; pass++)
-    for (let i = 1; i < t.length - 1; i++) t[i] = t[i] * 0.6 + (t[i - 1] + t[i + 1]) * 0.2;
-  while (t.length > 1 && t[0] - (t[1] - t[0]) > 0) t.unshift(t[0] - (t[1] - t[0]));
-  while (t.length > 1 && t[t.length - 1] + T < duration) t.push(t[t.length - 1] + (t[t.length - 1] - t[t.length - 2] || T));
-  if (t.length < 2) for (let k = 0; k * T < duration; k++) t[k] = k * T;
-  const span = t[t.length - 1] - t[0];
-  return { bpm: span > 0 ? (60 * (t.length - 1)) / span : f * 60, confidence, steady, times: Float32Array.from(t) };
 }
 
 export { smooth as smoothCurve };

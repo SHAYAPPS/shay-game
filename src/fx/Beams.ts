@@ -82,6 +82,7 @@ bool cone(out Hit H){
 
 const FRAG = /* glsl */ `
 precision highp float; precision highp sampler3D;
+uniform float uWhite;
 ${G_COMMON}${G_DEPTH}${G_HAZE}${CONE}
 void main(){
   Hit H; if(!cone(H)) discard;
@@ -114,7 +115,7 @@ void main(){
   vec3 c = fCol*(I/(tn*tn*PI))*prof*dens*hazePhase(-H.dv)*fade*cam;
   // Near the lens the light is dense enough to burn towards white.
   float l = max(c.r,max(c.g,c.b));
-  c = mix(c, vec3(l), .35*smoothstep(1.2,9.,l));
+  c = mix(c, vec3(l), uWhite*smoothstep(1.2,9.,l));
   outColor = vec4(min(c, vec3(60.)), 0.);
 }`;
 
@@ -165,7 +166,8 @@ export class Beams {
   private readonly mat: THREE.ShaderMaterial;
   private readonly attrs: THREE.InstancedBufferAttribute[] = [];
 
-  constructor(readonly cap: number, gobo: THREE.Texture | null = null, sides = 10) {
+  /** `full` beams are drawn over the finished picture at full resolution, which keeps lasers razor sharp. */
+  constructor(readonly cap: number, gobo: THREE.Texture | null = null, sides = 10, full = false) {
     this.geo = unitCone(sides);
     const add = (name: string, size: number) => {
       const arr = new Float32Array(cap * size);
@@ -185,7 +187,9 @@ export class Beams {
       glslVersion: THREE.GLSL3,
       uniforms: {
         ...pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uCam', 'uCamFwd', 'uVolScale', 'uTime'),
+        ...(full ? { uVolScale: { value: new THREE.Vector2(1, 1) } } : {}),
         uPx: { value: 0.001 },
+        uWhite: { value: full ? 0.12 : 0.35 },
         ...(gobo ? { uGobo: { value: gobo } } : {}),
       },
       vertexShader: VERT,

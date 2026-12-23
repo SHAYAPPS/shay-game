@@ -1,6 +1,6 @@
 import type { RGB } from '../core/math';
 import type { GroupName } from '../venue/Rig';
-import type { SectionKind } from '../audio/analysis/types';
+import type { SectionKind, Style } from '../audio/analysis/types';
 
 export type By = 'u' | 'abs' | 'n' | 'row' | 'ring';
 export type Wave = 'sin' | 'tri' | 'snap' | 'step' | 'rand' | 'hold';
@@ -173,6 +173,7 @@ export interface FxEvent {
 
 export interface ShowPlan {
   seed: number;
+  style: Style;
   cues: Cue[];
   fx: FxEvent[];
   palettes: Palette[];

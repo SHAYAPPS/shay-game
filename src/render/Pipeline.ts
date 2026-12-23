@@ -50,7 +50,7 @@ export function makeAirlight(): THREE.Mesh {
         float I = (atan((T-b)/D) + atan(b/D))/D;
         // The LED walls throw light forwards only.
         if(i < 5) I *= smoothstep(-.35,.5, (uCam.z + v.z*clamp(b,0.,T) - uSrcPos[i].z)/r*.5 + .3);
-        sum += srcCol(i)*I*r*(i == 5 ? .25 : 1.);
+        sum += srcCol(i)*I*r*(i == 5 ? .25 : i == 6 ? .45 : i == 8 ? .14 : 1.);
       }
       float n = hazeNoise(uCam + v*min(T*.5, 34.))*.5 + hazeNoise(uCam + v*min(T*.8, 78.))*.5;
       float t2 = smoothstep(.25,.75,n);
@@ -284,6 +284,11 @@ export class Pipeline {
   /** Pixel footprint at one metre, in the volumetric buffer. */
   volPixel(cam: THREE.PerspectiveCamera) {
     return (Math.tan((cam.fov * Math.PI) / 360) / (this.h / this.q.volDiv)) * 0.85;
+  }
+
+  /** Pixel footprint at one metre in the finished picture. */
+  pixel(cam: THREE.PerspectiveCamera) {
+    return (Math.tan((cam.fov * Math.PI) / 360) / this.h) * 1.15;
   }
 
   private blit(m: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {

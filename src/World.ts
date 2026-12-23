@@ -4,11 +4,14 @@ import { makeNoise3D, SRC, U } from './render/shared';
 import { Stage } from './venue/Stage';
 import { Stadium } from './venue/Stadium';
 import { Crowd } from './venue/Crowd';
+import { Performers } from './venue/Performers';
 import { Rig } from './venue/Rig';
 import { Beams, makeGoboAtlas } from './fx/Beams';
 import { LightMap } from './fx/LightMap';
 import { Flares } from './fx/Flares';
+import { Effects } from './fx/Effects';
 import { Screens } from './screens/Screens';
+import { FEED_LAYER, Imag } from './screens/Imag';
 import { Runner, type Overrides } from './show/runner';
 import type { Signals } from './show/signals';
 
@@ -24,13 +27,21 @@ export class World {
   readonly stage = new Stage();
   readonly stadium = new Stadium();
   readonly crowd = new Crowd();
+  readonly performers = new Performers();
   readonly rig: Rig;
   readonly runner: Runner;
-  readonly beams = new Beams(1900);
+  readonly beams = new Beams(1700);
+  /** Lasers, sharp enough to need every pixel. */
+  readonly rays = new Beams(420, null, 6, true);
   readonly gobos: Beams;
   readonly map: LightMap;
   readonly flares = new Flares();
   readonly screens = new Screens();
+  readonly imag = new Imag();
+  readonly fx = new Effects();
+  /** Haze the person asked for; pyro smoke comes on top. */
+  haze = 1;
+  private spb = 0.5;
   time = 0;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -44,10 +55,11 @@ export class World {
     this.map = new LightMap(gobo);
     this.rig = new Rig(this.stage);
     this.runner = new Runner(this.rig, this.stage);
-    U.uImag.value = this.screens.rt.texture;
-    this.scene.add(this.stadium.group, this.stage.group, this.crowd.group, this.crowd.lights, this.rig.bodies, this.rig.panels);
-    this.vol.add(this.pipe.airlight, this.beams.mesh, this.gobos.mesh);
-    this.glints.add(this.flares.mesh);
+    this.scene.add(this.stadium.group, this.stage.group, this.crowd.group, this.crowd.lights, this.performers.group, this.rig.bodies, this.rig.panels, this.fx.confetti.group, this.fx.ball.mesh);
+    this.vol.add(this.pipe.airlight, this.beams.mesh, this.gobos.mesh, this.fx.fire.group, this.fx.lasers.mesh);
+    this.glints.add(this.rays.mesh, this.flares.mesh, this.fx.sparks.mesh, this.fx.drones.mesh);
+
+    for (const g of [this.stage.group, this.performers.group]) g.traverse((o) => o.layers.enable(FEED_LAYER));
 
     const P = U.uSrcPos.value;
     P[SRC.main].set(0, 15, -58, 11);
@@ -72,21 +84,39 @@ export class World {
     this.runner.update(sig, dt, o);
     U.uBeat.value = this.runner.beat;
     this.rig.update(dt);
+    this.spb = sig.playing ? sig.spb : 0.6;
+    this.fx.step(sig, dt, this.time, this.runner);
+    U.uHaze.value = this.haze * (1 + 0.4 * this.fx.smoke);
+    let kr = 0;
+    let kg = 0;
+    let kb = 0;
+    for (const f of this.rig.groups.follow) {
+      kr += f.r * f.level;
+      kg += f.g * f.level;
+      kb += f.b * f.level;
+    }
+    this.performers.key.value.set(kr, kg, kb).multiplyScalar(0.8);
+    this.performers.update(sig, this.runner, dt, this.time);
     this.screens.update(this.runner, sig, dt, this.time, o.safe);
+    this.imag.update(this.runner, sig, this.time, o.safe);
   }
 
   draw(dt: number) {
-    const { cam, pipe, beams, gobos, map, flares } = this;
+    const { cam, pipe, beams, rays, gobos, map, flares } = this;
     pipe.syncCamera(cam);
     beams.begin();
+    rays.begin();
     gobos.begin();
     map.begin();
     flares.begin();
     const px = pipe.volPixel(cam);
     beams.setPixelSize(px);
+    rays.setPixelSize(pipe.pixel(cam));
     gobos.setPixelSize(px);
     const e = this.rig.emit(beams, gobos, map, flares);
+    this.fx.emit(this.time, cam, pipe.h, this.runner, this.spb, rays, map, flares);
     beams.end();
+    rays.end();
     gobos.end();
     flares.end();
     U.uSrcCol.value[SRC.rig].set(e.rig[0], e.rig[1], e.rig[2]).multiplyScalar(0.016);
@@ -98,6 +128,7 @@ export class World {
     this.renderer.info.reset();
     this.screens.render(this.renderer);
     map.render(this.renderer);
+    this.imag.render(this.renderer, this.scene, this.performers, this.time);
     pipe.render(this.scene, this.vol, this.glints, cam, dt);
   }
 }

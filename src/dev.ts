@@ -26,13 +26,16 @@ const shots: Record<string, Shot> = {
   stage: { pos: [0, 8, -56], look: [0, 12, 40], fov: 66 },
   drone: { pos: [-95, 128, 150], look: [0, 0, -14], fov: 50 },
   sky: { pos: [150, 60, 250], look: [0, 30, -20], fov: 46 },
+  dj: { pos: [2.2, 6.1, -42.2], look: [0, 6.0, -47.6], fov: 30 },
+  dancers: { pos: [-10, 3.6, -29], look: [-13, 3.5, -41], fov: 46 },
+  imag: { pos: [45, 13.5, -14], look: [51.5, 14.5, -43], fov: 42 },
   close: { pos: [14, 7, -28], look: [-4, 10, -56], fov: 50 },
 };
 const over = { strobe: false, blind: false, black: false, white: false, laser: false, palette: null, safe: false };
 
 function stageLook(l: Look, pal: number, p0: number, kind: Cue['kind']): ShowPlan {
   const cue: Cue = { t: 0, end: 1000, beat: 0, beats: 2000, look: l, pal: PALETTES[pal], kind, section: 0, p0, p1: p0, fade: 0, energy: 0.9, visual: 0, shots: 'epic', fill: 'none' };
-  return { seed: 1, cues: [cue], fx: [], palettes: [PALETTES[pal]] };
+  return { seed: 1, style: 'electronic', cues: [cue], fx: [], palettes: [PALETTES[pal]] };
 }
 
 function frame(shot: string, w: number, h: number, opt: any) {
@@ -67,6 +70,9 @@ function frame(shot: string, w: number, h: number, opt: any) {
       for (let k = 0; k < 16; k++) sig.spec[k] = Math.max(0, Math.min(1, 0.85 - k * 0.035 + 0.22 * Math.sin(k * 2.1 + b * 3)));
       world.step(sig, 1 / 30, over);
     }
+    if (opt.imag !== undefined) { const im = world.imag as any; im.mat.uniforms.uMode.value = opt.imag; if (opt.cam !== undefined) im.shot = opt.cam; for (let i = 0; i < 2; i++) im.render(world.renderer, world.scene, world.performers, world.time); }
+    world.fx.clear();
+    for (const [kind, pat, power, dur, gap, age, seed] of opt.fx ?? []) world.fx.trigger(kind, pat, power, dur, gap, seed ?? 3, -age);
     return { look: l.name, ...frame(name, w, h, opt) };
   },
 };

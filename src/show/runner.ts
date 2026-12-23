@@ -123,6 +123,11 @@ export class Runner {
     while (this.ci + 1 < c.length && c[this.ci + 1].t <= t) this.ci++;
     return c[this.ci];
   }
+  /** Musical style of the song on stage. */
+  get style() {
+    return this.plan?.style ?? 'electronic';
+  }
+
   /** The cue after the current one. */
   get next(): Cue | null {
     return this.plan?.cues[this.ci + 1] ?? null;

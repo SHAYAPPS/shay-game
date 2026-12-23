@@ -48,8 +48,12 @@ vec3 slotColor(float slot, vec4 R){
   if(slot < .5) return skinColor(R);
   if(slot < 1.5) return topColor(R);
   if(slot < 2.5) return mix(vec3(.018,.022,.035), vec3(.03), R.z);
-  if(slot < 3.5) return hairColor(R);
-  return vec3(.12);
+  if(slot < 3.5) return hairStyle(R) > 1.5 && hairStyle(R) < 2.5 ? topColor(R.yzwx)*.8 : hairColor(R);
+  if(slot < 4.5) return vec3(.12);
+  if(slot < 5.5) return hairColor(R);
+  if(slot < 6.5) return topColor(R.yzwx)*.6;
+  // Bare arms in summer, long sleeves on some.
+  return fract(R.x*9.7+R.w*3.3) < .24 ? topColor(R)*.95 : skinColor(R);
 }
 vec3 crowdLight(vec3 P, vec3 N){
   vec3 E = uAmbient*1.1 + fromSources(P, N, .22);
@@ -65,12 +69,15 @@ vec3 backLight(vec3 P, vec3 N, vec3 V){
 
 const vert = (lod: number) => /* glsl */ `
 precision highp float;
+${lod === 0 ? 'out vec3 vO; flat out float vS; flat out vec4 vR; out vec3 vT;' : ''}
 in vec2 aPart; in vec4 iP; in vec4 iR; uniform vec3 uCam;
 ${G_COMMON}${G_LIGHT}${G_POSE}${PEOPLE}
 out vec3 vP; out vec3 vN; flat out vec3 vC; out float vAo;
 void main(){
   vec3 p = position, n = normal;
   Pose q = crowdPose(iR);
+  ${lod < 2 ? 'groom(p, aPart.y, hairStyle(iR));' : ''}
+  ${lod === 0 ? 'vO = p; vS = aPart.y; vR = iR; vec3 tq = vec3(0.,0.,0.), tn = vec3(0.,1.,0.); bend(tq, tn, aPart.x, q); vT = rY(tn, iP.w);' : ''}
   bend(p, n, aPart.x, q);
   float s = .93 + .15*fract(iR.x*13.7+iR.w*5.1);
   p = rY(p*s, iP.w); n = rY(n, iP.w);
@@ -85,19 +92,61 @@ void main(){
 }`;
 
 const frag = (lod: number) => /* glsl */ `
-precision highp float;
-${G_COMMON}${G_LIGHT}${PEOPLE}
+precision highp float; precision highp sampler3D;
+${G_COMMON}${G_LIGHT}
+${lod === 0 ? 'in vec3 vO; flat in float vS; flat in vec4 vR; in vec3 vT; uniform sampler3D uNoise3;' : ''}
+vec3 crowdLight(vec3 P, vec3 N){
+  vec3 E = uAmbient*1.1 + fromSources(P, N, .22);
+  vec3 L = normalize(vec3(clamp(P.x,-34.,34.), 25., -47.) - P);
+  float nl = max((dot(N,L)+.3)/1.3, 0.);
+  return E*1.5 + fromAbove(P)*(.22 + 2.6*nl*nl);
+}
+vec3 backLight(vec3 P, vec3 N, vec3 V){
+  float b = max(dot(-V, normalize(vec3(clamp(P.x,-30.,30.), 20., -47.) - P)), 0.);
+  return (srcCol(5) + srcCol(0)*.35 + uSrcCol[6]*.8 + uSrcCol[7])*b*b*(.4+.6*max(N.y,0.))*190./(dot(P.xz-vec2(0.,-46.),P.xz-vec2(0.,-46.)) + 260.);
+}
 in vec3 vP; in vec3 vN; flat in vec3 vC; in float vAo; out vec4 o;
 uniform vec3 uCam;
 void main(){
-  ${lod >= 2
-    ? 'o = vec4(vC, 1.);'
-    : `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP);
+  ${
+    lod >= 2
+      ? 'o = vec4(vC, 1.);'
+      : lod === 1
+        ? `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP);
   vec3 c = vC*crowdLight(vP, N);
   // Backlight wrapping around hair and shoulders.
   float rim = pow(1.-max(dot(N,V),0.), 3.);
   c += (.03+.35*vC)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8 + (.02+.3*vC)*rim*backLight(vP, N, V)*2.2;
-  o = vec4(c*vAo, 1.);`}
+  o = vec4(c*vAo, 1.);`
+        : `vec3 N = normalize(vN); vec3 V = normalize(uCam-vP); vec3 al = vC; float ao = vAo; vec3 q = vO + vR.xyz*7.; float rimK = 1.;
+  bool cloth = (vS > .5 && vS < 1.5) || (vS > 1.5 && vS < 2.5), hair = (vS > 2.5 && vS < 3.5) || (vS > 4.5 && vS < 5.5), cap = hair && fract(vR.y*5.31+vR.z*9.17) >= .52 && fract(vR.y*5.31+vR.z*9.17) < .62 && vS < 3.5;
+  if(cap) cloth = true;
+  if(cloth){
+    // Folds: tilt the surface along the slope of a smooth noise.
+    vec3 f = q*vec3(1.15,.62,1.15); float e = .035; float n0 = texture(uNoise3, f).r;
+    vec3 g = vec3(texture(uNoise3, f+vec3(e,0.,0.)).r, texture(uNoise3, f+vec3(0.,e,0.)).r, texture(uNoise3, f+vec3(0.,0.,e)).r) - n0;
+    N = normalize(N - g*(cap ? 1.2 : 4.2)); al *= .82 + .36*n0; rimK = .55;
+    if(vS < 1.5 && !cap){
+      float k = fract(vR.x*31.7+vR.y*11.3); bool dark = dot(vC, vec3(1.)) < .3;
+      // Tour shirts: a band name and the list of dates.
+      if(k < .5 && vO.z < -.05 && abs(vO.x) < .105){
+        float ink = 0.; float y = (1.365-vO.y);
+        if(y > 0. && y < .055) ink = step(.28, hash21(vec2(floor(vO.x*62.+vR.z*50.), 3.)))*step(.004,abs(fract(vO.x*62.+vR.z*50.)-.5)*.02)*step(abs(vO.x),.088);
+        else if(k < .34 && y > .075 && y < .30){ float r = floor(y*78.); float w = .035 + .05*hash21(vec2(r, vR.x*90.)); ink = step(.42, fract(y*78.))*step(abs(vO.x), w)*step(.22, hash21(vec2(floor(vO.x*190.), r))); }
+        al = mix(al, dark ? vec3(.62) : vec3(.05), ink*.85);
+      }
+    }
+  } else if(hair){
+    float st = texture(uNoise3, vec3(q.x*2.6, q.y*.22, q.z*2.6)).r; float s2 = texture(uNoise3, vec3(q.x*7.5, q.y*.4, q.z*7.5)).r;
+    N = normalize(N + (vec3(st,s2,st*s2*2.)-.5)*.9); al *= .45 + 1.1*st*s2*2.2; 
+  } else { al *= 1. + .12*(texture(uNoise3, q*3.).r-.5); rimK = .8; }
+  vec3 c = al*crowdLight(vP, N);
+  float rim = pow(1.-max(dot(N,V),0.), 3.);
+  vec3 back = backLight(vP, N, V);
+  c += (.03+.35*al)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8*rimK + (.02+.3*al)*rim*back*2.2*rimK;
+  if(hair && !cap){ vec3 T = normalize(vT); vec3 H = normalize(normalize(vec3(0.,24.,-46.)-vP)+V); float th = dot(T,H); c += (al*.5+.02)*pow(max(1.-th*th,0.), 22.)*back*1.6; }
+  o = vec4(c*ao, 1.);`
+  }
 }`;
 
 export class Crowd {
@@ -118,9 +167,9 @@ export class Crowd {
       (l) =>
         new THREE.ShaderMaterial({
           glslVersion: THREE.GLSL3,
-          side: l === 3 ? THREE.DoubleSide : THREE.FrontSide,
+          side: l === 3 || l === 0 ? THREE.DoubleSide : THREE.FrontSide,
           uniforms: {
-            ...pick('uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient', 'uCam', 'uTime', 'uBeat'),
+            ...pick('uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient', 'uCam', 'uTime', 'uBeat', 'uNoise3'),
             ...crowdUniforms,
           },
           vertexShader: vert(l),

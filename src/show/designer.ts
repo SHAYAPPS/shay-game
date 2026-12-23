@@ -269,7 +269,7 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
   }
 
   fx.sort((a, b) => a.t - b.t);
-  return { seed: opt.seed, cues, fx, palettes: [set.main, set.peak, set.peak2, set.calm] };
+  return { seed: opt.seed, style: map.style, cues, fx, palettes: [set.main, set.peak, set.peak2, set.calm] };
 }
 
 // -------------------------------------------------------------------- helpers

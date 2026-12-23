@@ -50,7 +50,7 @@ export function makeAirlight(): THREE.Mesh {
         float I = (atan((T-b)/D) + atan(b/D))/D;
         // The LED walls throw light forwards only.
         if(i < 5) I *= smoothstep(-.35,.5, (uCam.z + v.z*clamp(b,0.,T) - uSrcPos[i].z)/r*.5 + .3);
-        sum += srcCol(i)*I*r;
+        sum += srcCol(i)*I*r*(i == 5 ? .25 : 1.);
       }
       float n = hazeNoise(uCam + v*min(T*.5, 34.))*.5 + hazeNoise(uCam + v*min(T*.8, 78.))*.5;
       float t2 = smoothstep(.25,.75,n);

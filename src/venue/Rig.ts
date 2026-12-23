@@ -31,7 +31,7 @@ export const OPTICS: Record<Kind, Optics> = {
   spot: { r0: 0.1, tan: 0.105, soft: 0.2, flux: 1.5, len: 120, patchy: 0.85, decay: 0.01, size: 1.0 },
   wash: { r0: 0.17, tan: 0.24, soft: 1.8, flux: 1.7, len: 80, patchy: 0.9, decay: 0.016, size: 1.1 },
   sky: { r0: 0.36, tan: 0.0068, soft: 0.3, flux: 0.8, len: 620, patchy: 0.55, decay: 0.0032, size: 2.1 },
-  follow: { r0: 0.14, tan: 0.0125, soft: 0.3, flux: 0.55, len: 170, patchy: 0.9, decay: 0.002, size: 1.3 },
+  follow: { r0: 0.14, tan: 0.011, soft: 0.4, flux: 0.24, len: 170, patchy: 0.9, decay: 0.002, size: 1.3 },
 };
 
 export class Fixture {
@@ -98,8 +98,10 @@ export class Rig {
   private readonly aLens: THREE.InstancedBufferAttribute;
   private readonly aPanel: THREE.InstancedBufferAttribute;
   private readonly tmp = new THREE.Vector3();
-  /** Mirror-ball rays and other extra beams added by effects. */
+  /** How many extra beams prisms may add in total. */
   prismLimit = 900;
+  /** Motor speed: 1 is flat out, lower is graceful. */
+  motor = 1;
 
   constructor(private readonly stage: Stage) {
     for (const g of GROUPS) this.groups[g] = [];
@@ -350,8 +352,9 @@ export class Rig {
       const dot = clamp(f.dx * f.tx + f.dy * f.ty + f.dz * f.tz, -1, 1);
       const ang = Math.acos(dot);
       if (ang < 1e-4) { f.w *= 0.5; continue; }
-      const max = 7.5 * f.speed;
-      f.w = Math.min(f.w + 46 * f.speed * step, max, ang * 15);
+      const sp = f.speed * this.motor;
+      const max = 7.5 * sp;
+      f.w = Math.min(f.w + 46 * sp * step, max, ang * (5 + 10 * this.motor));
       const move = Math.min(ang, f.w * step);
       if (ang > 3.1) {
         // Opposite directions: nudge sideways so the head has somewhere to turn.
@@ -424,7 +427,7 @@ export class Rig {
         if (l < 0.05) { ax = 1; az = 0; l = 1; }
         ax /= l; az /= l;
         const bx = f.dy * az - f.dz * ay, by = f.dz * ax - f.dx * az, bz = f.dx * ay - f.dy * ax;
-        const share = 1.55 / Math.pow(n, 0.72);
+        const share = 1.15 / Math.pow(n, 0.9);
         for (let k = 0; k < n; k++) {
           const an = f.rot + (k / n) * Math.PI * 2;
           const c = Math.cos(an) * spread, s = Math.sin(an) * spread;

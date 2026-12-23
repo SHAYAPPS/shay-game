@@ -1,58 +1,26 @@
+/** Developer page: stage any look at any beat and take stills. Not part of the app. */
 import * as THREE from 'three';
-import { Pipeline } from './render/Pipeline';
-import { makeNoise3D, SRC, U } from './render/shared';
-import { Stage } from './venue/Stage';
-import { Stadium } from './venue/Stadium';
-import { Crowd, crowdUniforms } from './venue/Crowd';
-import { Rig } from './venue/Rig';
-import { Beams, makeGoboAtlas } from './fx/Beams';
-import { LightMap } from './fx/LightMap';
-import { Flares } from './fx/Flares';
-import { stripUniforms } from './venue/Strips';
+import { World } from './World';
+import { U } from './render/shared';
+import { LOOKS, PRESHOW, type LookMaker } from './show/looks';
+import { PALETTES } from './show/palettes';
+import { quietSignals } from './show/signals';
+import type { Cue, Look, ShowPlan } from './show/types';
+import { Rng } from './core/math';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-renderer.debug.onShaderError = (gl, prog, vs, fs) => {
+const world = new World(canvas);
+world.renderer.debug.onShaderError = (gl, prog, vs, fs) => {
   const v = gl.getShaderInfoLog(vs), f = gl.getShaderInfoLog(fs);
   console.error('SHADER', gl.getProgramInfoLog(prog), '\nVS:', v, '\nFS:', f);
   const src = gl.getShaderSource(v ? vs : fs)!.split('\n');
   const m = /ERROR: 0:(\d+)/.exec((v || f) ?? '');
   if (m) console.error(src.slice(+m[1] - 4, +m[1] + 3).map((l, i) => `${+m[1] - 3 + i}: ${l}`).join('\n'));
 };
-const t0 = performance.now();
-U.uNoise3.value = makeNoise3D();
-const gobo = makeGoboAtlas();
-const pipe = new Pipeline(renderer);
-const scene = new THREE.Scene(), vol = new THREE.Scene(), fl = new THREE.Scene();
-const stage = new Stage(), stadium = new Stadium(), crowd = new Crowd(), rig = new Rig(stage);
-console.log('build ms', performance.now() - t0, 'crowd', crowd.total, crowd.floorCount, 'fixtures', rig.all.length, rig.strobes.length, rig.blinders.length);
-scene.add(stadium.group, stage.group, crowd.group, crowd.lights, rig.bodies, rig.panels);
-const beams = new Beams(1600), gobos = new Beams(80, gobo), map = new LightMap(gobo), flares = new Flares();
-vol.add(pipe.airlight, beams.mesh, gobos.mesh);
-fl.add(flares.mesh);
-const cam = new THREE.PerspectiveCamera(50, 1, 0.12, 3000);
-
-// Placeholder screen content.
-const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 304;
-const g = cv.getContext('2d')!;
-const gr = g.createLinearGradient(0, 0, 1024, 304); gr.addColorStop(0, '#1a2cff'); gr.addColorStop(0.5, '#ff2a6a'); gr.addColorStop(1, '#ffb52a');
-g.fillStyle = gr; g.fillRect(0, 0, 1024, 304);
-g.fillStyle = '#000'; for (let i = 0; i < 40; i++) g.fillRect(i * 26, 0, 13, 304);
-g.fillStyle = '#fff'; g.font = '900 150px sans-serif'; g.textAlign = 'center'; g.fillText('LIVE', 512, 205);
-const tx = new THREE.CanvasTexture(cv); tx.generateMipmaps = true; tx.minFilter = THREE.LinearMipmapLinearFilter; tx.colorSpace = THREE.SRGBColorSpace;
-U.uContent.value = tx; U.uImag.value = tx;
-const avg = new THREE.DataTexture(new Float32Array([0.35, 0.12, 0.25, 1, 0.05, 0.08, 0.5, 1, 0.5, 0.25, 0.1, 1, 0.3, 0.15, 0.25, 1]), 4, 1, THREE.RGBAFormat, THREE.FloatType); avg.needsUpdate = true;
-U.uScreenAvg.value = avg;
-
-const P = U.uSrcPos.value, C = U.uSrcCol.value;
-P[SRC.main].set(0, 15, -58, 11); P[SRC.wingL].set(-30, 11, -54, 8); P[SRC.wingR].set(30, 11, -54, 8);
-P[SRC.imagL].set(-51, 14, -42, 6); P[SRC.imagR].set(51, 14, -42, 6); P[SRC.rig].set(0, 26, -46, 14);
-P[SRC.pyro].set(0, 7, -36, 8); P[SRC.flash].set(0, 18, -44, 16); P[SRC.sky].set(0, 90, -90, 60);
 
 type Shot = { pos: [number, number, number]; look: [number, number, number]; fov: number };
 const shots: Record<string, Shot> = {
-  foh: { pos: [0, 9.5, 36], look: [0, 14.5, -50], fov: 54 },
+  foh: { pos: [0, 7.6, 21.5], look: [0, 14.2, -50], fov: 62 },
   wide: { pos: [38, 34, 66], look: [0, 10, -40], fov: 58 },
   crowd: { pos: [6, 1.9, 6], look: [-1, 9, -50], fov: 62 },
   stage: { pos: [0, 8, -56], look: [0, 12, 40], fov: 66 },
@@ -60,58 +28,77 @@ const shots: Record<string, Shot> = {
   sky: { pos: [150, 60, 250], look: [0, 30, -20], fov: 46 },
   close: { pos: [14, 7, -28], look: [-4, 10, -56], fov: 50 },
 };
+const over = { strobe: false, blind: false, black: false, white: false, laser: false, palette: null, safe: false };
+
+function stageLook(l: Look, pal: number, p0: number, kind: Cue['kind']): ShowPlan {
+  const cue: Cue = { t: 0, end: 1000, beat: 0, beats: 2000, look: l, pal: PALETTES[pal], kind, section: 0, p0, p1: p0, fade: 0, energy: 0.9, visual: 0, shots: 'epic', fill: 'none' };
+  return { seed: 1, cues: [cue], fx: [], palettes: [PALETTES[pal]] };
+}
+
+function frame(shot: string, w: number, h: number, opt: any) {
+  const s = shots[shot];
+  world.pipe.setQuality({ samples: opt.samples ?? 4, volDiv: opt.vol ?? 2, bloomLevels: 7 });
+  world.renderer.setPixelRatio(1); world.renderer.setSize(w, h, false); world.pipe.resize(w, h);
+  world.cam.fov = s.fov; world.cam.aspect = w / h; world.cam.position.set(...s.pos); world.cam.lookAt(...s.look); world.cam.updateProjectionMatrix();
+  const T = performance.now();
+  world.draw(10);
+  world.renderer.getContext().finish();
+  return { ms: Math.round(performance.now() - T), beams: world.beams.count };
+}
+
 (window as any).dev = {
-  crowd, rig, stage, U, pipe, crowdUniforms, stripUniforms,
+  world, U, LOOKS, over,
   shot(name: string, w: number, h: number, opt: any = {}) {
-    const s = shots[name];
-    pipe.setQuality({ samples: opt.samples ?? 4, volDiv: opt.vol ?? 2, bloomLevels: 7 });
-    renderer.setPixelRatio(1); renderer.setSize(w, h, false); pipe.resize(w, h);
-    cam.fov = s.fov; cam.aspect = w / h; cam.position.set(...s.pos); cam.lookAt(...s.look); cam.updateProjectionMatrix();
-    const time = opt.time ?? 10; U.uTime.value = time; U.uBeat.value = opt.beat ?? 4.0; U.uWind.value.set(time * 0.004, time * 0.001, time * 0.003);
-    C[0].setScalar(opt.scr ?? 3); C[1].setScalar(2); C[2].setScalar(2); C[3].setScalar(2); C[4].setScalar(2);
-    const beat = U.uBeat.value;
-    for (const f of rig.all) {
-      f.level = 0; f.prism = 0; f.gobo = -1; f.zoom = 1;
-      const A = [0.02, 0.12, 1], B = [1, 0.02, 0.22];
-      const c = (f.col % 2 ? A : B); [f.r, f.g, f.b] = c;
-      switch (f.group) {
-        case 'halo0': case 'halo1': case 'halo2': f.level = 0.8; { const k = 0.55 + f.row * 0.5; f.aim(Math.cos(f.a) * k, -0.8, Math.sin(f.a) * k + 0.5); [f.r, f.g, f.b] = f.row === 1 ? [1, 0.9, 0.75] : A; } break;
-        case 'roof': f.level = 0.7; f.aim(f.u * 0.8, -0.6, 1); break;
-        case 'spot': f.level = 0.8; f.gobo = 0 + f.col % 9; f.aim(f.u * 1.2, -0.55, 1); [f.r, f.g, f.b] = [1, 0.55, 0.2]; break;
-        case 'wash': f.level = 0.7; f.aim(f.u * 0.4, -1, 0.6); break;
-        case 'ladder': f.level = 1; f.aim(f.u * 0.9, 0.12 + (f.v - 0.4) * 0.7, 1); break;
-        case 'floor': f.level = 0.9; f.aim(f.u * 0.7, 1, 0.25); [f.r, f.g, f.b] = [0.1, 0.8, 1]; break;
-        case 'riser': f.level = 0.9; f.aim(f.u * 0.9, 1, 0.1); break;
-        case 'arch': f.level = 0.9; f.aim(-f.u * 0.4, 0.05 - f.v * 0.3, 1); break;
-        case 'sky': f.level = 0.9; f.aim(f.u * 0.45, 1, f.row ? 0 : -0.1); [f.r, f.g, f.b] = [0.75, 0.88, 1]; break;
-        case 'rim': f.level = opt.rim ?? 0.7; f.aim(-Math.cos(f.a) * 0.9, -0.8, -Math.sin(f.a) * 0.9 - 0.2); break;
-        case 'delay': f.level = 0.7; f.aim(f.u * 0.3 + (f.col % 3 - 1) * 0.35, f.row ? 1 : -0.6, 0.6); break;
-        case 'runway': f.level = 0.8; f.aim(f.row ? Math.cos(f.a) * 0.5 : f.u * 1.2, 1, f.row ? Math.sin(f.a) * 0.5 : 0); [f.r, f.g, f.b] = [1, 0.85, 0.6]; break;
-        case 'tower': f.level = 0.8; f.aim(-f.u * 0.5 + (f.col - 1.5) * 0.25, 0.7, 0.8); break;
-        case 'follow': f.level = 1; [f.r, f.g, f.b] = [1, 0.95, 0.85]; f.aimAt(0, 6, -48); break;
-      }
-      if (opt.only && !opt.only.includes(f.group)) f.level = 0;
+    const fam = opt.family as keyof typeof LOOKS | undefined;
+    const l = fam ? (LOOKS[fam][opt.i ?? 0] as LookMaker)(new Rng(opt.seed ?? 5), opt.e ?? 0.9) : PRESHOW;
+    const kind = fam === 'peak' ? 'drop' : fam === 'calm' ? 'break' : fam === 'groove' ? 'verse' : fam ?? 'intro';
+    world.runner.setPlan(stageLook(l, opt.pal ?? 0, opt.p ?? 0.5, kind as Cue['kind']));
+    const sig = quietSignals();
+    const spb = 60 / 128;
+    const beat = opt.beat ?? 16.12;
+    sig.playing = true; sig.spb = spb; sig.energy = opt.e ?? 0.9;
+    const steps = 50;
+    for (let i = 0; i < steps; i++) {
+      const b = beat - ((steps - 1 - i) / 30) / spb;
+      sig.t = b * spb; sig.beat = b;
+      const x = b - Math.floor(b);
+      sig.kick = Math.exp((-x * spb) / 0.13); sig.low = 0.4 + 0.5 * sig.kick; sig.mid = 0.6; sig.high = 0.5; sig.loud = 0.8;
+      sig.snare = Math.floor(b) % 2 ? sig.kick : 0; sig.hat = Math.exp((-((b * 2) % 1) * spb) / 0.1);
+      for (let k = 0; k < 16; k++) sig.spec[k] = Math.max(0, Math.min(1, 0.85 - k * 0.035 + 0.22 * Math.sin(k * 2.1 + b * 3)));
+      world.step(sig, 1 / 30, over);
     }
-    stage.halos.forEach((h, i) => { h.tilt = 0.45 + i * 0.08; h.y = (1 - i) * 1.3; });
-    stage.updateHalos(); rig.update(0); rig.snap(); rig.update(0);
-    for (const p of rig.strobes) { p.level = opt.strobe ?? 0; p.r = p.g = p.b = 1; }
-    for (const p of rig.blinders) p.level = opt.blind ?? 0;
-    for (let i = 0; i < 7; i++) { stripUniforms.uStrip.value[i].set(opt.strip ?? 1, 0.5, 1, opt.sl ?? 0.8); stripUniforms.uStripA.value[i].set(0.05, 0.2, 1); stripUniforms.uStripB.value[i].set(1, 0.02, 0.25); }
-    crowdUniforms.uMoodA.value.set(0.6, 0.6, opt.jump ?? 0.5, opt.hands ?? 0.6); crowdUniforms.uMoodB.value.set(0, opt.wave ?? 0, opt.phone ?? 0.12, 0.7);
-    crowdUniforms.uWrist.value.set(opt.wrist ?? 2, 0.5, 1, opt.wl ?? 1.0); crowdUniforms.uWristA.value.set(0.1, 0.4, 1); crowdUniforms.uWristB.value.set(1, 0.1, 0.3);
-    crowdUniforms.uTorch.value.set(opt.torch ?? 0, 1);
-    beams.begin(); gobos.begin(); map.begin(); flares.begin();
-    const px = pipe.volPixel(cam); beams.setPixelSize(px); gobos.setPixelSize(px);
-    const e = rig.emit(beams, gobos, map, flares);
-    beams.end(); gobos.end(); flares.end();
-    C[SRC.rig].set(...e.rig).multiplyScalar(0.004); C[SRC.flash].set(...e.flash).multiplyScalar(0.05);
-    crowd.update(cam.position); pipe.syncCamera(cam);
-    const T = performance.now();
-    map.render(renderer);
-    pipe.render(scene, vol, fl, cam, 10);
-    renderer.getContext().finish();
-    void beat;
-    return { ms: performance.now() - T, beams: beams.count, tris: renderer.info.render.triangles };
+    return { look: l.name, ...frame(name, w, h, opt) };
   },
+};
+
+// ---- a flat view of the LED content on its own
+const flat = new THREE.Scene();
+const flatMat = new THREE.ShaderMaterial({
+  glslVersion: THREE.GLSL3, uniforms: { t: { value: world.screens.rt.texture } }, vertexShader: 'out vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy,0.,1.); }',
+  fragmentShader: 'precision highp float; in vec2 u; out vec4 o; uniform sampler2D t; void main(){ vec3 c = texture(t,u).rgb; c = c/(1.+max(c-.8,0.)); vec2 q = vec2((u.x-.5)*8.4,(u.y-.5)*2.5-.03); float m = step(abs(q.x),1.8)*step(abs(q.y),1.); float i = floor((abs(q.x)-1.875)/.39); m = max(m, step(0.,i)*step(i,5.5)*step(abs(fract((abs(q.x)-1.875)/.39)-.5),.346)); o = vec4(pow(c*mix(.35,1.,m),vec3(1./2.2)),1.); }',
+});
+flat.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flatMat), { frustumCulled: false }));
+(window as any).dev.visual = async (name: string, w: number, h: number, opt: any = {}) => {
+  const { FAMILIES } = await import('./screens/visuals');
+  (FAMILIES as any).title = [name];
+  world.screens.setSize(w, h);
+  const l = { ...PRESHOW, screens: 'title' as const };
+  const plan = stageLook(l, opt.pal ?? 0, opt.p ?? 0.6, 'drop');
+  plan.cues[0].visual = opt.v ?? 3; plan.cues[0].t = -50;
+  world.runner.setPlan(plan);
+  (world.screens as any).key = '';
+  const sig = quietSignals(); const spb = 60 / 128; const beat = opt.beat ?? 40.12;
+  sig.playing = true; sig.spb = spb; sig.energy = 0.9;
+  for (let i = 0; i < 20; i++) {
+    const b = beat - ((19 - i) / 30) / spb; sig.t = b * spb; sig.beat = b;
+    sig.kick = Math.exp((-(b - Math.floor(b)) * spb) / 0.13); sig.low = 0.4 + 0.5 * sig.kick; sig.mid = 0.6; sig.high = 0.5;
+    for (let k = 0; k < 16; k++) sig.spec[k] = Math.max(0, Math.min(1, 0.85 - k * 0.035 + 0.22 * Math.sin(k * 2.1 + b * 3)));
+    world.step(sig, 1 / 30, over);
+  }
+  world.renderer.setPixelRatio(1); world.renderer.setSize(w, h, false);
+  world.screens.render(world.renderer);
+  world.renderer.setRenderTarget(null); world.renderer.autoClear = false; world.renderer.render(flat, new THREE.Camera());
+  world.renderer.getContext().finish();
+  return { look: name };
 };
 (window as any).ready = true;

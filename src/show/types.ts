@@ -4,7 +4,7 @@ import type { SectionKind } from '../audio/analysis/types';
 
 export type By = 'u' | 'abs' | 'n' | 'row' | 'ring';
 export type Wave = 'sin' | 'tri' | 'snap' | 'step' | 'rand' | 'hold';
-export type FocusPoint = 'dj' | 'bstage' | 'sky' | 'mid' | 'crowd';
+export type FocusPoint = 'dj' | 'bstage' | 'sky' | 'mid' | 'crowd' | 'ball';
 
 /**
  * Where heads point, in the natural frame of each group (floor lamps start pointing up, roof lamps

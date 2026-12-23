@@ -192,7 +192,7 @@ const crossfire: LookMaker = (r, e) =>
   look('Crossfire', {
     g: {
       ladder: L(1, mv({ spread: -0.75, tilt: 0.12, sa: 0.35, rate: 0.25, mirror: true, wave: 'tri' }), dm('on'), cl('split', 0, 1)),
-      arch: L(1, mv({ spread: -0.7, tilt: -0.25, sb: 0.25, rate: 0.25, ph: 0 }), dm('pulse', 1, { w: 1, floor: 0.45 }), cl('split', 1, 0), { prism: 0 }),
+      arch: L(0.6, mv({ spread: -0.62, tilt: -0.2, sb: 0.25, rate: 0.25, ph: 0 }), dm('pulse', 1, { w: 1, floor: 0.3 }), cl('split', 1, 0)),
       floor: L(1, mv({ spread: -0.6, tilt: 0.28, sa: 0.35, rate: 0.25, mirror: true, wave: 'tri' }), dm('pulse', 2, { w: 1.4, floor: 0.2 }), cl('split', 1, 0), { prism: 8, spin: 0.2 }),
       tower: L(1, mv({ spread: -0.9, tilt: 0.35, sa: 0.2, rate: 0.25, mirror: true }), dm('on'), cl('solid', 3), { prism: 6, spin: 0.25 }),
       riser: L(0.9, mv({ spread: 0.9, tilt: 0.1 }), dm('kick', 1, { floor: 0.3 }), cl('solid', 3)),
@@ -286,7 +286,7 @@ const shutter: LookMaker = (_r, _e) =>
   look('Shutter', {
     g: {
       ladder: L(1, mv({ spread: 0.25, tilt: 0.1 }), dm('roll', 1, { by: 'row', w: 0.3 }), cl('solid', 3)),
-      arch: L(0.9, mv({ spread: -0.4, tilt: -0.5, riseTilt: 0.6 }), dm('fill', 1, { by: 'abs' }), cl('heat', 0, 3)),
+      arch: L(0.5, mv({ spread: -0.4, tilt: -0.5, riseTilt: 0.6 }), dm('fill', 1, { by: 'abs' }), cl('heat', 0, 3)),
       riser: L(0.8, mv({ spread: 0.05, tilt: 0 }), dm('roll', 1, { w: 0.35 }), cl('solid', 0)),
       halo2: L(0.9, mv({ spread: 0.1, riseSpread: 0.9 }), dm('roll', 1, { by: 'ring', w: 0.25 }), cl('solid', 3)),
       halo1: L(0.9, mv({ spread: 0.1, riseSpread: 0.6 }), dm('roll', -1, { by: 'ring', w: 0.25 }), cl('solid', 0)),
@@ -346,7 +346,8 @@ const glitter: LookMaker = (_r, _e) =>
     g: {
       wash: L(0.7, mv({ spread: 0.2 }), dm('on'), cl('solid', 1)),
       riser: L(0.4, mv({ spread: 0.7, tilt: 0.05, sa: 0.1, rate: 0.03 }), dm('on'), cl('solid', 0)),
-      roof: L(0.7, mv({ focus: 1, at: 'mid' }), dm('on'), cl('solid', 3)),
+      halo0: L(0.5, mv({ focus: 1, at: 'ball' }), dm('on'), cl('solid', 3)),
+      tower: L(0.4, mv({ focus: 1, at: 'ball' }), dm('on'), cl('solid', 3)),
       follow: L(0.8, mv({ focus: 1 }), dm('on'), cl('solid', 3)),
     },
     ball: 1,

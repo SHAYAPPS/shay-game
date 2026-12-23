@@ -56,11 +56,16 @@ vec3 crowdLight(vec3 P, vec3 N){
   vec3 L = normalize(vec3(clamp(P.x,-34.,34.), 25., -47.) - P);
   float nl = max((dot(N,L)+.3)/1.3, 0.);
   return E*1.5 + fromAbove(P)*(.22 + 2.6*nl*nl);
+}
+/** Stage light catching hair and shoulders from behind when you look towards the show. */
+vec3 backLight(vec3 P, vec3 N, vec3 V){
+  float b = max(dot(-V, normalize(vec3(clamp(P.x,-30.,30.), 20., -47.) - P)), 0.);
+  return (srcCol(5) + srcCol(0)*.35 + uSrcCol[6]*.8 + uSrcCol[7])*b*b*(.4+.6*max(N.y,0.))*190./(dot(P.xz-vec2(0.,-46.),P.xz-vec2(0.,-46.)) + 260.);
 }`;
 
 const vert = (lod: number) => /* glsl */ `
 precision highp float;
-in vec2 aPart; in vec4 iP; in vec4 iR;
+in vec2 aPart; in vec4 iP; in vec4 iR; uniform vec3 uCam;
 ${G_COMMON}${G_LIGHT}${G_POSE}${PEOPLE}
 out vec3 vP; out vec3 vN; flat out vec3 vC; out float vAo;
 void main(){
@@ -75,7 +80,7 @@ void main(){
   // Bodies packed together shade each other below the shoulders.
   float ao = .16 + .84*smoothstep(.75, 1.55, position.y - (aPart.x > 1.5 && aPart.x < 5.5 ? -.5 : 0.));
   vAo = ao;
-  ${lod >= 2 ? 'vC = col*crowdLight(w, normalize(n))*ao;' : 'vC = col;'}
+  ${lod >= 2 ? 'vec3 nn = normalize(n); vC = (col*crowdLight(w, nn) + (.012+.22*col)*backLight(w, nn, normalize(uCam-w)))*ao;' : 'vC = col;'}
   gl_Position = projectionMatrix*viewMatrix*vec4(w, 1.);
 }`;
 
@@ -91,7 +96,7 @@ void main(){
   vec3 c = vC*crowdLight(vP, N);
   // Backlight wrapping around hair and shoulders.
   float rim = pow(1.-max(dot(N,V),0.), 3.);
-  c += (.03+.35*vC)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8;
+  c += (.03+.35*vC)*rim*fromSources(vP + N*.4, normalize(N*.4 - V), 0.)*.8 + (.02+.3*vC)*rim*backLight(vP, N, V)*2.2;
   o = vec4(c*vAo, 1.);`}
 }`;
 

@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { pick } from '../render/shared';
-import { G_COMMON, G_LIGHT } from '../render/glsl';
+import { G_COMMON, G_LIGHT, G_WALLS } from '../render/glsl';
 
 interface Opts {
   /** Read the live light map (floor, stands). Structures only use the big sources. */
   lightMap?: boolean;
+  /** Read the light that lands on the walls and ceiling of a closed room. */
+  walls?: boolean;
   side?: THREE.Side;
   vertexHead?: string;
   vertexBody?: string;
@@ -22,6 +24,7 @@ export function venueMaterial(o: Opts = {}): THREE.ShaderMaterial {
     side: o.side ?? THREE.FrontSide,
     uniforms: {
       ...pick('uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient', 'uCam', 'uTime', 'uBeat'),
+      ...(o.walls ? pick('uWallMap', 'uRoomA', 'uRoomB') : {}),
       ...o.uniforms,
     },
     vertexShader: /* glsl */ `
@@ -45,7 +48,7 @@ export function venueMaterial(o: Opts = {}): THREE.ShaderMaterial {
       }`,
     fragmentShader: /* glsl */ `
       precision highp float;
-      ${G_COMMON}${G_LIGHT}
+      ${G_COMMON}${G_LIGHT}${o.walls ? G_WALLS : ''}
       uniform vec3 uCam; uniform float uTime; uniform float uBeat;
       in vec3 vP; in vec3 vN; in vec3 vC; in vec3 vM; in vec3 vL;
       out vec4 outColor;
@@ -57,6 +60,7 @@ export function venueMaterial(o: Opts = {}): THREE.ShaderMaterial {
         ${o.fragmentBody ?? ''}
         vec3 E = uAmbient*(.65+.35*N.y) + fromSources(vP, N, .12);
         ${o.lightMap ? 'E += fromAbove(vP)*(.25+.75*max(N.y,0.));' : ''}
+        ${o.walls ? 'E += fromWalls(vP, N);' : ''}
         vec3 c = alb*E + specSources(vP, N, V, gl)*sp*(.25+alb*.75) + emi;
         outColor = vec4(c, 1.);
       }`,

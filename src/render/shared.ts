@@ -40,8 +40,8 @@ export const U = {
   uAmbient: { value: new THREE.Vector3(0.006, 0.007, 0.011) },
   uHaze: { value: 1 },
   uWind: { value: new THREE.Vector3() },
-  /** Size of the haze clouds (bigger is finer), and the height and rate at which they thin out. */
-  uAir: { value: new THREE.Vector4(1, 22, 0.014, 0) },
+  /** Size of the haze clouds (bigger is finer), the height and rate at which they thin out, and how quickly they hide things. */
+  uAir: { value: new THREE.Vector4(1, 22, 0.014, 1) },
   tDepth: { value: null as THREE.Texture | null },
   /** Full resolution divided by volumetric resolution. */
   uVolScale: { value: new THREE.Vector2(2, 2) },

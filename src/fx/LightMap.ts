@@ -166,6 +166,12 @@ export class LightMap {
     this.flat.put(x, z, R, 0, r, g, b, R, 1, 1, 0, 0);
   }
 
+  /** Soft glow on a wall from a lamp hanging h metres in front of it. */
+  wallGlow(face: Face, x: number, y: number, z: number, h: number, r: number, g: number, b: number) {
+    const R = site.room!;
+    this.side.put(face < 2 ? z - R.z0 : x - R.x0, face < 4 ? y : z - R.z0, h * 5, 0, r, g, b, h * 5, 1, 1, 0, 0, face);
+  }
+
   render(renderer: THREE.WebGLRenderer) {
     this.flat.render(renderer, this.cam, this.rt);
     if (site.room) this.side.render(renderer, this.cam, this.walls);

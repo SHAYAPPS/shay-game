@@ -55,7 +55,7 @@ export function makeAirlight(): THREE.Mesh {
       float n = hazeNoise(uCam + v*min(T*.5, 34.))*.5 + hazeNoise(uCam + v*min(T*.8, 78.))*.5;
       float t2 = smoothstep(.25,.75,n);
       // Distance haze lifts the far stands off black.
-      o = vec4(sum*uFog*uHaze*(.45 + 1.1*t2), 1.-exp(-T*.0011*uHaze));
+      o = vec4(sum*uFog*uHaze*(.45 + 1.1*t2), 1.-exp(-T*.0011*uAir.w*uHaze));
       o.rgb += vec3(.0022,.0026,.0042)*o.a;
       o.a *= .55;
     }`,

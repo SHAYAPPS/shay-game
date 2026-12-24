@@ -63,21 +63,21 @@ export class MirrorBall {
     const a = t * 0.35;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const k = level * 0.95 * site.gain.beam;
+    const k = level * 0.95;
     if (level < 0.01) return;
     for (const [x, y, z, w] of this.dirs) {
       const dx = x * ca - z * sa;
       const dz = x * sa + z * ca;
       const len = site.castBeam(P[0], P[1], P[2], dx, y, dz, B.reach);
-      const g = k * w * 0.62;
-      beams.push(P[0] + dx * r, P[1] + y * r, P[2] + dz * r, dx, y, dz, col[0] * g, col[1] * g, col[2] * g, 0.05 * wide, 0.0022, len, 0.5, 0.9, 0.009);
+      const g = k * w * 0.62 * B.gain;
+      beams.push(P[0] + dx * r, P[1] + y * r, P[2] + dz * r, dx, y, dz, col[0] * g, col[1] * g, col[2] * g, B.r * 0.04 * (B.reach < 60 ? 1.4 : 1), 0.0022, len, 0.5, 0.9, 0.009);
       const hx = P[0] + dx * len;
       const hy = P[1] + y * len;
       const hz = P[2] + dz * len;
       const face = site.face ? site.face(hx, hy, hz) : -1;
-      const s = k * w * 2.2;
-      if (face >= 0) map.wall(face as Face, hx, hy, hz, dx, y, dz, 0.07 + len * 0.006, col[0] * s, col[1] * s, col[2] * s, 0.4);
-      else if (len < B.reach - 1 && y < 0.15 && Math.abs(hy - site.surfaceY(hx, hz)) < 3) map.spot(hx, hz, dx, y, dz, 0.5 * wide + len * 0.006, col[0] * s, col[1] * s, col[2] * s, 0.4);
+      const s = k * w * 2.2 * (B.reach < 60 ? 2 : 1);
+      if (face >= 0) map.wall(face as Face, hx, hy, hz, dx, y, dz, 0.035 + len * 0.006, col[0] * s, col[1] * s, col[2] * s, 0.4);
+      else if (len < B.reach - 1 && y < 0.15 && Math.abs(hy - site.surfaceY(hx, hz)) < 3) map.spot(hx, hz, dx, y, dz, 0.5 * wide * wide + len * 0.006, col[0] * s, col[1] * s, col[2] * s, 0.4);
     }
   }
 }

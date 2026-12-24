@@ -109,6 +109,10 @@ export class Lasers {
   emit(states: LaserState[], beat: number, spb: number, beams: Beams, flares: Flares, power: number) {
     this.n = 0;
     const L = site.lasers;
+    if (L.gain <= 0) {
+      this.mesh.visible = false;
+      return;
+    }
     const { top: TOP, mid: MID, out: OUT } = L;
     const mid = TOP[TOP.length >> 1];
     const across = (j: number, n: number) => (n > 1 ? (j / (n - 1)) * 2 - 1 : 0);

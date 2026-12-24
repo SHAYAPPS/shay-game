@@ -9,6 +9,8 @@ import { G_COMMON, G_DEPTH } from '../render/glsl';
 export class Flares {
   readonly mesh: THREE.Mesh;
   private count = 0;
+  /** Small rooms bring the camera close to the lamps: hold the glare back there. */
+  gain = 1;
   private readonly geo = new THREE.InstancedBufferGeometry();
   private readonly p: Float32Array;
   private readonly d: Float32Array;
@@ -121,7 +123,7 @@ export class Flares {
     const i = this.count++ * 4;
     this.p[i] = px; this.p[i + 1] = py; this.p[i + 2] = pz; this.p[i + 3] = rad;
     this.d[i] = dx; this.d[i + 1] = dy; this.d[i + 2] = dz; this.d[i + 3] = angle;
-    this.c[i] = r; this.c[i + 1] = g; this.c[i + 2] = b; this.c[i + 3] = kind;
+    this.c[i] = r * this.gain; this.c[i + 1] = g * this.gain; this.c[i + 2] = b * this.gain; this.c[i + 3] = kind;
   }
 
   end() {

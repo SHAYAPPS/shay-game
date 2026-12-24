@@ -14,6 +14,7 @@ import { Screens } from './screens/Screens';
 import { FEED_LAYER, Imag } from './screens/Imag';
 import { Runner, type Overrides } from './show/runner';
 import type { Signals } from './show/signals';
+import { damp } from './core/math';
 
 interface Place {
   site: Site;
@@ -47,6 +48,8 @@ export class World {
   /** Haze the person asked for; pyro smoke comes on top. */
   haze = 1;
   private spb = 0.5;
+  /** House lights: up before the show, down while it plays. */
+  house = 1;
   time = 0;
   private readonly places = new Map<string, Place>();
   private readonly crowds = new Map<string, Crowd>();
@@ -103,6 +106,7 @@ export class World {
     c.enter();
     c.setQuality(...this.people);
     this.map.fit();
+    this.flares.gain = site.gain.flare;
     this.performers.enter();
     this.runner.use(q.rig, q.built.halos, q.built.updateHalos);
     this.fx.clear();
@@ -135,6 +139,7 @@ export class World {
     this.time += dt;
     U.uTime.value = this.time;
     U.uWind.value.set(this.time * 0.004, this.time * 0.001, this.time * 0.003);
+    this.house = damp(this.house, sig.playing ? 0 : 1, sig.playing ? 1.6 : 0.8, dt);
     this.place.built.tick?.(this.time, dt);
     this.runner.update(sig, dt, o);
     U.uBeat.value = this.runner.beat;
@@ -168,19 +173,21 @@ export class World {
     beams.setPixelSize(px);
     rays.setPixelSize(pipe.pixel(cam));
     gobos.setPixelSize(px);
+    this.place.built.light?.(map, this.house, this.time);
     const e = this.rig.emit(beams, gobos, map, flares);
     this.fx.emit(this.time, cam, pipe.h, this.runner, this.spb, rays, map, flares);
     beams.end();
     rays.end();
     gobos.end();
     flares.end();
-    const { gain, ambient } = this.site;
+    const { gain, ambient, day } = this.site;
     U.uSrcCol.value[SRC.rig].set(e.rig[0], e.rig[1], e.rig[2]).multiplyScalar(0.016 * gain.rig);
     U.uSrcCol.value[SRC.flash].set(e.flash[0], e.flash[1], e.flash[2]).multiplyScalar(0.05 * gain.flash);
     // Light that has bounced around in the haze reaches everything a little.
     const h = 0.00026 * U.uHaze.value * gain.bounce;
     const w = 0.003 * gain.bounce;
     U.uAmbient.value.set(ambient[0] + e.rig[0] * h + e.flash[0] * w, ambient[1] + e.rig[1] * h + e.flash[1] * w, ambient[2] + e.rig[2] * h + e.flash[2] * w);
+    if (day) for (let i = 0; i < 3; i++) U.uAmbient.value.setComponent(i, U.uAmbient.value.getComponent(i) + day[i] * this.house);
     this.crowd.update(cam.position);
     this.renderer.info.reset();
     this.screens.render(this.renderer);

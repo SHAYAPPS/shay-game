@@ -4,6 +4,8 @@ import type { CameraPlan } from '../camera/moves';
 import type { Rng } from '../core/math';
 import type { FocusPoint } from '../show/types';
 import type { GroupName, Kind, Optics, Rig } from './Rig';
+import { stripUniforms } from './Strips';
+import type { LightMap } from '../fx/LightMap';
 
 /**
  * A place to play. The show itself (looks, cues, choreography, pyro patterns) knows nothing about
@@ -110,6 +112,8 @@ export interface Built {
   updateHalos?(): void;
   /** Flags, wheels and other things that move by themselves. */
   tick?(time: number, dt: number): void;
+  /** Lamps that belong to the building: neon, bar, chandelier. `house` is 1 before the show and near 0 during it. */
+  light?(map: LightMap, house: number, time: number): void;
 }
 
 export interface Site {
@@ -131,9 +135,11 @@ export interface Site {
   /** Strength of the LED walls as lamps. */
   screens: { main: number; side: number };
   /** Brightness of lamps in this space compared with the stadium. */
-  gain: { beam: number; spot: number; rig: number; flash: number; bounce: number };
+  gain: { beam: number; spot: number; rig: number; flash: number; bounce: number; flare: number };
   optics?: Partial<Record<Kind, Partial<Optics>>>;
   ambient: P3;
+  /** Extra light on everything while the house lights are up, or before the sun is gone. */
+  day?: P3;
   air: { fog: number; grain: number; thinY: number; thin: number };
   strips: { pitch: number; pace: number };
 
@@ -153,8 +159,10 @@ export interface Site {
 
   fx: FxPlaces;
   lasers: LaserPlaces;
-  ball: { at: P3; r: number; reach: number } | null;
+  ball: { at: P3; r: number; reach: number; gain: number } | null;
   drones: { at: P3; size: number } | null;
+  /** The audience was given wristbands that light up. */
+  bands: boolean;
   crowd: CrowdPlan;
   camera: CameraPlan;
   sound: { room: 'club' | 'hall' | 'field' | 'arena' | 'stadium'; stage: P3; sky: P3 };
@@ -175,7 +183,8 @@ export function enterSite(s: Site) {
   const C = U.uSrcCol.value;
   C[SRC.main].setScalar(s.screens.main);
   for (const i of [SRC.wingL, SRC.wingR, SRC.imagL, SRC.imagR]) C[i].setScalar(s.screens.side);
-  U.uAir.value.set(s.air.grain, s.air.thinY, s.air.thin, 0);
+  U.uAir.value.set(s.air.grain, s.air.thinY, s.air.thin, s.air.fog);
+  stripUniforms.uStripK.value.set(s.strips.pitch, s.strips.pace);
   const r = s.room;
   if (r) {
     U.uRoomA.value.set(r.x0, 0, r.z0, 1);
@@ -201,4 +210,56 @@ export function faceOf(r: Room, x: number, y: number, z: number): Face | -1 {
   if (z < r.z0 + e) return 2;
   if (z > r.z1 - e) return 3;
   return -1;
+}
+
+/** A solid thing in a room: x0, x1, y0, y1, z0, z1. */
+export type Box = readonly [number, number, number, number, number, number];
+/** Distance to a box, or 1e9. Rays that start inside do not see it. */
+export function castBox(b: Box, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number): number {
+  let near = 0;
+  let far = 1e9;
+  for (let k = 0; k < 3; k++) {
+    const o = k === 0 ? ox : k === 1 ? oy : oz;
+    const d = k === 0 ? dx : k === 1 ? dy : dz;
+    const a = b[k * 2];
+    const c = b[k * 2 + 1];
+    if (Math.abs(d) < 1e-6) {
+      if (o < a || o > c) return 1e9;
+      continue;
+    }
+    const t0 = (a - o) / d;
+    const t1 = (c - o) / d;
+    near = Math.max(near, Math.min(t0, t1));
+    far = Math.min(far, Math.max(t0, t1));
+  }
+  return near > 0.02 && near < far ? near : 1e9;
+}
+
+/** Walk along a beam through any shape. `solid` says whether a point is inside something. */
+export function march(solid: (x: number, y: number, z: number) => boolean, out: (x: number, y: number, z: number, dy: number) => boolean, first: number, most: number) {
+  return (ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, maxLen: number): number => {
+    let prev = first * 0.6;
+    let t = prev;
+    let step = first;
+    for (let i = 0; i < 90 && t < maxLen; i++) {
+      const x = ox + dx * t;
+      const y = oy + dy * t;
+      const z = oz + dz * t;
+      if (solid(x, y, z)) {
+        let a = prev;
+        let b = t;
+        for (let k = 0; k < 6; k++) {
+          const m = (a + b) * 0.5;
+          if (solid(ox + dx * m, oy + dy * m, oz + dz * m)) b = m;
+          else a = m;
+        }
+        return b;
+      }
+      if (out(x, y, z, dy)) return maxLen;
+      prev = t;
+      t += step;
+      step = Math.min(step * 1.1, most);
+    }
+    return Math.min(t, maxLen);
+  };
 }

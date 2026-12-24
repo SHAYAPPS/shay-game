@@ -8,6 +8,8 @@ import { quietSignals } from './show/signals';
 import type { Cue, Look, ShowPlan } from './show/types';
 import { Rng } from './core/math';
 import { poseShot } from './camera/Director';
+import { GEAR, type GearId, type SiteId } from './venue/site';
+import { venue } from './venue/sites';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 const world = new World(canvas);
@@ -42,7 +44,8 @@ function stageLook(l: Look, pal: number, p0: number, kind: Cue['kind']): ShowPla
 function frame(shot: string, w: number, h: number, opt: any) {
   const [cn, ck = '0.5', cs = '1', cr = '0.4'] = shot.startsWith('c:') ? shot.slice(2).split(',') : [];
   const q = cn ? poseShot(cn, +ck, +cs, +cr) : null;
-  const s: Shot = q ? { pos: [q.x, q.y, q.z], look: [q.tx, q.ty, q.tz], fov: q.fov } : shots[shot];
+  const v = shot.startsWith('v:') ? world.site.camera.fixed[shot.slice(2) as 'foh']() : q;
+  const s: Shot = opt.pos ? { pos: opt.pos, look: opt.look, fov: opt.fov ?? 55 } : v ? { pos: [v.x, v.y, v.z], look: [v.tx, v.ty, v.tz], fov: v.fov } : shots[shot];
   world.pipe.setQuality({ samples: opt.samples ?? 4, volDiv: opt.vol ?? 2, bloomLevels: 7 });
   world.renderer.setPixelRatio(1); world.renderer.setSize(w, h, false); world.pipe.resize(w, h);
   world.cam.fov = s.fov; world.cam.aspect = w / h; world.cam.position.set(...s.pos); world.cam.up.set(0, cn === 'top' ? 0 : 1, cn === 'top' ? -1 : 0); world.cam.lookAt(...s.look); if (q?.roll) world.cam.rotateZ(q.roll); world.cam.updateProjectionMatrix();
@@ -55,6 +58,8 @@ function frame(shot: string, w: number, h: number, opt: any) {
 (window as any).dev = {
   world, U, LOOKS, over,
   shot(name: string, w: number, h: number, opt: any = {}) {
+    if (opt.site) world.enter(venue(opt.site as SiteId, { kit: new Set((opt.kit === 'all' ? GEAR : opt.kit ?? []) as GearId[]), name: opt.name ?? 'Nova', variant: opt.variant, sign: opt.sign }));
+    if (opt.share !== undefined) world.crowd.admit(opt.share);
     const fam = opt.family as keyof typeof LOOKS | undefined;
     const l = fam ? (LOOKS[fam][opt.i ?? 0] as LookMaker)(new Rng(opt.seed ?? 5), opt.e ?? 0.9) : PRESHOW;
     const kind = fam === 'peak' ? 'drop' : fam === 'calm' ? 'break' : fam === 'groove' ? 'verse' : fam ?? 'intro';
@@ -74,6 +79,7 @@ function frame(shot: string, w: number, h: number, opt: any) {
       world.step(sig, 1 / 30, over);
     }
     if (opt.imag !== undefined) { const im = world.imag as any; im.mat.uniforms.uMode.value = opt.imag; if (opt.cam !== undefined) im.shot = opt.cam; for (let i = 0; i < 2; i++) im.render(world.renderer, world.scene, world.performers, world.time); }
+    if (opt.house !== undefined) world.house = opt.house;
     world.fx.clear();
     for (const [kind, pat, power, dur, gap, age, seed] of opt.fx ?? []) world.fx.trigger(kind, pat, power, dur, gap, seed ?? 3, -age);
     return { look: l.name, ...frame(name, w, h, opt) };

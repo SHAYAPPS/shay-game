@@ -316,7 +316,7 @@ export class Runner {
     cu.uWrist.value.x = w.lv > 0 ? w.mode : cu.uWrist.value.x;
     cu.uWrist.value.y = w.rate;
     cu.uWrist.value.z = w.dens;
-    cu.uWrist.value.w = damp(cu.uWrist.value.w, Math.max(w.lv * (live ? 0.75 + 0.45 * sig.kick : 1), this.white * 1.2) * (0.25 + 0.75 * master), 9, dt);
+    cu.uWrist.value.w = damp(cu.uWrist.value.w, Math.max(w.lv * (live ? 0.75 + 0.45 * sig.kick : 1), this.white * 1.2) * (0.25 + 0.75 * master) * (site.bands ? 1 : 0), 9, dt);
     cu.uWristA.value.set(...pal.c[w.a]);
     cu.uWristB.value.set(...pal.c[w.b]);
     cu.uTorch.value.x = damp(cu.uTorch.value.x, look.torch, 0.7, dt);

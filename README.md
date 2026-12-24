@@ -1,6 +1,6 @@
 # Headliner
 
-A stadium concert simulator that runs in the browser. Add your songs and playlists. Headliner learns each song first, then plays a whole show to it: light beams, lasers, pyro, stage screens, dancers, a singing crowd of 53,309 and a camera crew.
+A concert game that runs in the browser. Go on tour: play the lights, the lasers and the fire by hand, on the beat, and work your way up from a small cellar club to a sold-out stadium. Or lean back and watch. Headliner learns any song you add, then plays a whole show to it: light beams, lasers, pyro, stage screens, dancers, a singing crowd of 53,309 and a camera crew.
 
 **[Play it in your browser](https://shayapps.github.io/shay-game/)**
 
@@ -23,11 +23,40 @@ npm install
 npm run dev
 ```
 
-Open the address it prints and press **Start the show**. Four demo songs are included, so there is something to watch right away.
+Open the address it prints. **Go on tour** starts the game, **Start the show** plays a show to watch. Four demo songs are included, so there is something to play right away.
 
 `npm run build` writes a finished copy to `dist/`. It is plain files, so any web host can serve it.
 
 It needs a browser with WebGL 2. A computer with a real graphics card looks best. The picture quality adjusts itself to keep the show smooth.
+
+## Go on tour
+
+![Playing the lights by hand in an arena](docs/play.jpg)
+
+You start in a cellar with room for 180 people. Fourteen dates later, if the crowd likes you, 53,309 of them fill the stadium in your home town.
+
+| Key | On your desk |
+| --- | --- |
+| F | Beams |
+| J | Strobes |
+| K | Lasers, once you own some |
+| D | Pyro, once you own some |
+| Space | The big moments, and Showtime |
+
+On a phone or tablet you tap the buttons.
+
+- **Hit the beat.** The notes come from the song itself: its drums, its melody, its builds and drops. Hold the long ones. Every hit moves the real lights, and 50 in a row makes everything count four times.
+- **Win the crowd.** The better you play, the louder it gets. When the crowd boils over, press Space for **Showtime** and double points.
+- **Earn stars, fans and money.** Each song ends with up to five stars. Good nights bring new fans, and fans open bigger rooms: clubs, theatres, festivals, arenas, stadiums.
+- **Load the truck.** Money buys 22 pieces of gear, from a mirror ball to fire, sky beams and a drone show. You see all of it on stage.
+- **Put your set together.** Every song in the game can go in, also your own. Most crowds hope for something: a fast one, a slow one, a real drop, a song to sing along to.
+- **Mix like a DJ.** The songs of one show run into each other. They blend on the beat when their speeds fit, and change with one hard cut when they don't. The set list says which it will be.
+
+Easy, Normal and Hard can be changed before every show. To play a single song by hand, choose **Play it yourself** in the free show.
+
+| | |
+| --- | --- |
+| ![The tour poster and tonight's set at a festival](docs/tour.jpg) | ![The newspaper on the morning after a show](docs/review.jpg) |
 
 ## Play your own music
 
@@ -35,7 +64,7 @@ It needs a browser with WebGL 2. A computer with a real graphics card looks best
 - **Playlists.** Make as many as you like in the set list and drag songs into order. You can also drop an M3U playlist together with its songs.
 - **Live sound.** In the set list, choose **Microphone** or **Browser tab**. The show follows whatever it hears, with no song file.
 
-Songs, playlists and everything learned about them stay in your browser. Nothing is uploaded.
+Songs, playlists, your tour and everything learned about them stay in your browser. Nothing is uploaded.
 
 Streaming apps don't hand out their audio files, so songs from there can only be followed live, with the microphone or a browser tab.
 
@@ -58,6 +87,8 @@ Press **T** for a new take: the same song with a different show.
 | Light looks | 28, in 18 colour palettes |
 | Stage screens | 35 visuals, song titles, and a live camera feed on the side screens |
 | Cameras | 33 moves, picked by an automatic director, or fly yourself |
+
+The free show also plays in a club, a theatre, at a festival and in an arena. Pick the venue in the settings.
 
 ## The lighting desk
 
@@ -89,14 +120,15 @@ You can leave the show alone or play along. **Desk** has buttons for strobes, bl
 
 | Folder | What is in it |
 | --- | --- |
-| `src/audio` | Playback, crowd sound, live listening, and the song analysis in `analysis/` |
+| `src/game` | The tour, the notes to play, scoring and gear |
+| `src/audio` | Playback, mixing one song into the next, crowd sound, live listening, and the song analysis in `analysis/` |
 | `src/show` | The light looks, the palettes, the show designer and the runner that plays the plan |
-| `src/venue` | Stadium, stage, light rig, crowd and performers |
+| `src/venue` | The five venues, stage, light rig, crowd and performers |
 | `src/fx` | Beams, lasers, fire, sparks, confetti, fireworks |
 | `src/screens` | Stage screen visuals, text and the live camera feed |
 | `src/camera` | The automatic camera director |
 | `src/render` | The picture pipeline: haze, bloom, exposure |
-| `src/ui`, `src/app`, `src/library` | Controls, settings, and the song and playlist library |
+| `src/ui`, `src/app`, `src/library` | Controls, the screens of the tour, settings, and the song and playlist library |
 | `tools` | Tests, and the programs that made the demo songs, crowd sound and fire |
 
 ### Tests
@@ -107,11 +139,27 @@ The song analysis is checked against music with known answers:
 node tools/test-analysis.ts
 ```
 
-The browser tests need [Playwright](https://playwright.dev) and [ffmpeg](https://ffmpeg.org). Give them the address the app is running at. There are four: `library`, `playback`, `controls` and `live`.
+The browser tests need [Playwright](https://playwright.dev) and [ffmpeg](https://ffmpeg.org). Give them the address the app is running at. There are seven: `library`, `playback`, `controls`, `live`, `tour`, `mix` and `kept`.
 
 ```bash
 node tools/e2e/playback.mjs http://localhost:5173/
 ```
+
+### Songs with a hand-made show
+
+`node tools/pack.ts` learns the demo songs beforehand and writes the result beside the recordings, so their shows start at once.
+
+The same tool makes a private copy with songs that may not be shared. List them in `private/songs.ts`, with notes on where the drops are and what should happen when, then:
+
+```bash
+node tools/pack.ts private path/to/recordings
+```
+
+```bash
+PACK=1 npx vite build --outDir dist-private
+```
+
+Git ignores both folders, and a normal build never contains those songs.
 
 ## Credits
 

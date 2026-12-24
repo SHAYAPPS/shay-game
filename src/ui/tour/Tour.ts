@@ -665,7 +665,7 @@ export class Tour {
       : h('div', { class: 'pair' },
         can ? h('button', { type: 'button', class: 'pb line', id: 'review-truck', onclick: () => (on(), this.showTruck()) }, 'Load the truck') : null,
         h('button', { type: 'button', class: 'pb main', id: 'review-on', onclick: on }, 'On with the tour'));
-    const tip = can && !first ? h('p', { class: 'gear-tip' }, `You have ${cash(s.money)}. That is enough for ${lowly(can.name)}.`) : null;
+    const tip = can && !first ? h('p', { class: 'gear-tip' }, `You have ${cash(s.money)}. That is enough for the ${lowly(can.name)}.`) : null;
     this.show.world.dark = true;
     this.put('review', review(s, g, e, set, buttons, tip));
     this.page.querySelector<HTMLElement>('#review-on')?.focus({ preventScroll: true });

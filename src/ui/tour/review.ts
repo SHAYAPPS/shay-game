@@ -87,8 +87,8 @@ export function review(s: TourState, g: Gig, e: Evening, set: Played[], buttons:
       h('div', null, h('dt', null, 'Earned'), money),
       h('div', null, h('dt', null, e.record && e.again ? 'Points, a new record' : 'Points'), points)),
     e.opened.length ? h('p', { class: 'open' }, `${list(e.opened.map((q) => (q.full ? 'the National Stadium' : cityOf(s, q))))} ${e.opened.length > 1 ? 'want' : 'wants'} to book you.`.replace(/^the/, 'The')) : h('p', { class: 'ahead' }, ahead(s)),
-    tip,
-    buttons),
+    tip),
+    buttons,
   );
   runUp(fans, 0, e.fans, (n) => `+${num(n)}`, 1300, 500);
   runUp(money, 0, e.money, cash, 1300, 700);

@@ -18,8 +18,13 @@ const HOLD = 90;
 export const STEPS = [10, 25, 50];
 export const multiplier = (streak: number) => 1 + STEPS.filter((s) => streak >= s).length;
 
-/** Share of a flawless run that earns each star. */
-export const STARS = [0.04, 0.1, 0.21, 0.4, 0.66];
+/** What a hit is worth for the stars. Points have multipliers and are for showing off; stars only ask how well it was played. */
+const WORTH: Record<Grade, number> = { perfect: 1, great: 0.92, good: 0.66 };
+const BIG_WORTH = 6;
+/** Hits during Showtime count this much more. */
+const SHOW_WORTH = 1.4;
+/** Share of everything in the song that earns each star. */
+export const STARS = [0.35, 0.55, 0.72, 0.87, 1];
 export const starsFor = (share: number) => STARS.filter((s) => share >= s).length;
 
 export type Happening =
@@ -37,7 +42,7 @@ export type Happening =
 
 export interface Result {
   score: number;
-  /** Compared with a flawless run without Showtime. */
+  /** How well it was played, about 0..1. */
   share: number;
   stars: number;
   perfect: number;
@@ -58,6 +63,10 @@ const HOLDING: State = 1;
 const DONE: State = 2;
 const GONE: State = 3;
 
+/** A long note is worth a tap, plus this much for holding it to the end. */
+const HELD_WORTH = 1;
+const worth = (n: Note) => (n.lane === BIG ? BIG_WORTH : 1) + (n.end > n.t ? HELD_WORTH : 0);
+
 /** Keeps score of one performance. Knows nothing about screens or sound, only about times. */
 export class Judge {
   readonly notes: Note[];
@@ -73,8 +82,9 @@ export class Judge {
   /** Seconds when Showtime ends; before that every point counts double. */
   showEnd = -1;
   readonly count = { perfect: 0, great: 0, good: 0, missed: 0, bigs: 0, showtimes: 0 };
-  /** What a flawless run is worth. */
-  readonly par: number;
+  /** Everything there is to earn, and what has been earned so far. */
+  private readonly par: number;
+  private earned = 0;
   readonly out: Happening[] = [];
 
   /** Seconds. */
@@ -101,7 +111,7 @@ export class Judge {
     // Good playing brings the crowd to the boil three times or so in a song.
     this.step = 1 / clamp(chart.notes.length * 0.3, 20, 170);
     this.gentle = chart.level === 'easy';
-    this.par = this.flawless();
+    this.par = chart.notes.reduce((s, n) => s + worth(n), 0);
   }
 
   get showing() {
@@ -112,7 +122,7 @@ export class Judge {
     return multiplier(this.streak) * (this.showing ? 2 : 1);
   }
   get share() {
-    return this.par ? this.score / this.par : 0;
+    return this.par ? this.earned / this.par : 0;
   }
   get finished() {
     return this.state.every((s) => s >= DONE);
@@ -120,17 +130,6 @@ export class Judge {
   /** Which note this lane is holding down, or -1. */
   held(lane: Lane) {
     return this.holding[lane];
-  }
-
-  private flawless() {
-    let s = 0;
-    let streak = 0;
-    for (const n of this.notes) {
-      const m = multiplier(++streak);
-      s += (n.lane === BIG ? BIG_POINTS.perfect * (0.5 + 0.5 * n.power) : POINTS.perfect) * m;
-      if (n.end > n.t) s += HOLD * (n.end - n.t) * m;
-    }
-    return s;
   }
 
   private cheer(v: number) {
@@ -181,6 +180,7 @@ export class Judge {
     const m = this.times;
     const points = (n.lane === BIG ? BIG_POINTS[grade] * (0.5 + 0.5 * n.power) : POINTS[grade]) * m;
     this.score += points;
+    this.earned += (n.lane === BIG ? BIG_WORTH : 1) * WORTH[grade] * (this.showing ? SHOW_WORTH : 1);
     if (n.lane === BIG) this.count.bigs++;
     this.cheer((grade === 'perfect' ? 1.15 : grade === 'great' ? 1 : 0.6) * (n.lane === BIG ? 6 : 1));
     if (n.end > n.t) {
@@ -263,6 +263,7 @@ export class Judge {
       const dt = to - this.given[lane];
       if (dt > 0) {
         this.score += HOLD * dt * multiplier(this.streak) * (was < this.showEnd ? 2 : 1);
+        this.earned += (dt / (n.end - n.t)) * HELD_WORTH * (was < this.showEnd ? SHOW_WORTH : 1);
         this.given[lane] = to;
         this.cheer(dt * 0.9);
       }

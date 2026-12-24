@@ -98,6 +98,18 @@ export class Lasers {
     const u = [f[1] * r[2] - f[2] * r[1], f[2] * r[0] - f[0] * r[2], f[0] * r[1] - f[1] * r[0]];
     const cr = Math.cos(roll);
     const sr = Math.sin(roll);
+    // A sheet of light going straight through the lens would fill the whole picture: dim it as it comes close.
+    const cam = U.uCam.value;
+    const q = [cam.x - p[0], cam.y - p[1], cam.z - p[2]];
+    const along = q[0] * f[0] + q[1] * f[1] + q[2] * f[2];
+    if (along > 0) {
+      const n = [u[0] * cr + r[0] * sr, u[1] * cr + r[1] * sr, u[2] * cr + r[2] * sr];
+      const off = cone
+        ? Math.hypot(q[0] - f[0] * along, q[1] - f[1] * along, q[2] - f[2] * along) * Math.cos(angle) - along * Math.sin(angle)
+        : q[0] * n[0] + q[1] * n[1] + q[2] * n[2];
+      // Inside a tunnel there is light in every direction, however far its wall is.
+      lv *= Math.min(cone && off < 0 ? 0.3 : 1, 0.1 + 0.9 * smooth(0, 1, Math.abs(off) / (0.7 + site.lasers.reach * 0.06)));
+    }
     const A = this.arr;
     A.iPos.set([p[0], p[1], p[2], site.lasers.reach], i);
     A.iFwd.set([f[0], f[1], f[2], angle], i);

@@ -17,6 +17,44 @@ export interface LaserState {
   spread: number;
 }
 
+/** One laser picture lit by hand. */
+export interface LaserTouch {
+  kind: LaserKind;
+  lv: number;
+  /** Palette index. */
+  c: number;
+  rate: number;
+  spread: number;
+}
+
+/**
+ * What the person playing the show has just set alight. The planned look stays underneath as the work of the crew:
+ * colours, positions and screens. Every accent on top comes from a hit.
+ */
+export interface Touch {
+  /** How much of the planned look the crew keeps alive, 0..1. */
+  base: number;
+  /** Glow of the last beam hit, 0..1, and which lamps answered it. */
+  beams: number;
+  part: number;
+  /** Beats that hits have pushed the movement on. */
+  moves: number;
+  strobe: number;
+  blind: number;
+  white: number;
+  lasers: LaserTouch[];
+  /** The rig falters for a moment after a miss, 0..1. */
+  dip: number;
+  /** The mood of the crowd, 0..1. */
+  crowd: number;
+  /** Showtime: the crew runs the full planned show as well, 0..1. */
+  show: number;
+}
+export const noTouch = (): Touch => ({
+  base: 0.4, beams: 0, part: 0, moves: 0, strobe: 0, blind: 0, white: 0, dip: 0, crowd: 0.3, show: 0,
+  lasers: [{ kind: 'off', lv: 0, c: 1, rate: 0.25, spread: 0.8 }, { kind: 'off', lv: 0, c: 1, rate: 0.25, spread: 0.8 }],
+});
+
 /** Things the person at the desk is holding down, plus global settings. */
 export interface Overrides {
   strobe: boolean;
@@ -28,6 +66,8 @@ export interface Overrides {
   palette: Palette | null;
   /** Reduce flashing: no strobes, slower changes. */
   safe: boolean;
+  /** Somebody plays the show by hand. */
+  play: Touch | null;
 }
 
 export interface ScreenCue {
@@ -62,7 +102,7 @@ const osc = (w: Wave, x: number, id: number): number => {
 const WARM: RGB = [1, 0.5, 0.17];
 
 export class Runner {
-  readonly lasers: LaserState[] = Array.from({ length: 3 }, () => ({ kind: 'off' as LaserKind, lv: 0, color: [1, 1, 1] as RGB, rate: 0.25, spread: 0.7 }));
+  readonly lasers: LaserState[] = Array.from({ length: 4 }, () => ({ kind: 'off' as LaserKind, lv: 0, color: [1, 1, 1] as RGB, rate: 0.25, spread: 0.7 }));
   readonly screen: ScreenCue = { family: 'title', index: 0, pal: PALETTES[0], level: 1, p: 0, kind: 'idle' };
   /** The beat clock every moving pattern follows; it idles gently when no music plays. */
   beat = 0;
@@ -91,7 +131,7 @@ export class Runner {
   private readonly d = { x: 0, y: 0, z: 0 };
   private readonly c: RGB = [0, 0, 0];
   private readonly c2: RGB = [0, 0, 0];
-  private readonly laserEnv = [0, 0, 0];
+  private readonly laserEnv = [0, 0, 0, 0];
   private readonly haloY = [0, 0, 0];
   private readonly haloT = [0.4, 0.4, 0.4];
 
@@ -158,14 +198,19 @@ export class Runner {
     // Very fast songs move in half time, very slow ones in double time, so heads always look musical.
     const pace = spb < 0.4 ? 0.5 : spb > 0.86 ? 2 : 1;
 
+    const T = live ? o.play : null;
+    /** How much of the planned accents runs by itself. */
+    const auto = T ? T.show : 1;
+
     // ---------------------------------------------------------- blackouts and full white
     let black = o.black ? 1 : 0;
     let white = o.white ? 1 : 0;
     if (live) {
       for (const [a, z] of this.blacks) if (sig.t >= a && sig.t < z) black = 1;
-      for (const [a, z, w] of this.whites) if (sig.t >= a && sig.t < z) white = Math.max(white, w * (1 - (sig.t - a) / (z - a)) ** 0.7);
+      if (auto > 0.5) for (const [a, z, w] of this.whites) if (sig.t >= a && sig.t < z) white = Math.max(white, w * (1 - (sig.t - a) / (z - a)) ** 0.7);
       if (cue?.fill === 'black' && rem < (spb < 0.4 ? 2 : 1)) black = 1;
-      if (cue?.fill === 'white' && rem < 1) white = Math.max(white, 1 - rem);
+      if (cue?.fill === 'white' && rem < 1 && auto > 0.5) white = Math.max(white, 1 - rem);
+      if (T) white = Math.max(white, T.white);
     }
     if (o.safe) {
       white *= 0.35;
@@ -175,9 +220,11 @@ export class Runner {
       this.white = white > this.white ? white : damp(this.white, white, 14, dt);
       this.master = damp(this.master, 1 - black, black > 0 ? 60 : 90, dt);
     }
-    const master = this.master;
-    const chaseFill = live && cue?.fill === 'chase' && rem < 2 ? (2 - rem) / 2 : -1;
-    const strobeFill = live && cue?.fill === 'strobe' && rem < 1;
+    const master = this.master * (T ? 1 - (o.safe ? 0.25 : 0.6) * T.dip : 1);
+    const chaseFill = live && cue?.fill === 'chase' && rem < 2 && auto > 0.5 ? (2 - rem) / 2 : -1;
+    const strobeFill = live && cue?.fill === 'strobe' && rem < 1 && auto > 0.5;
+    const crew = T ? lerp(T.base, 1, T.show) : 1;
+    const mb = b + (T ? T.moves : 0);
 
     // ---------------------------------------------------------- moving lights
     this.rig.motor = damp(this.rig.motor, peak || !cue || cue.kind === 'build' ? 1 : 0.42, 3, dt);
@@ -202,6 +249,14 @@ export class Runner {
         if (peak && main && main.dm.p === 'on') L *= 0.8 + 0.34 * sig.kick;
         if (chaseFill >= 0) L *= 0.1 + 1.1 * sat(1 - Math.abs(Math.abs(f.u) - fract(chaseFill * 4)) * 3);
         if (strobeFill && !o.safe) L *= fract(b * 4) < 0.5 ? 1.15 : 0.08;
+        let hot = 0;
+        if (T && g !== 'follow') {
+          L *= crew;
+          // A hit throws open every lamp this look uses, wherever its own pattern is at.
+          hot = T.beams * this.answers(T.part, f);
+          const lv = main ? main.lv : 0;
+          if (hot > 0.01) L = Math.max(L, Math.min(1.2, 0.25 + lv) * (lv > 0 ? 1 : 0) * hot);
+        }
         if (this.white > 0.01) L = Math.max(L, this.white * (g === 'follow' || g === 'delay' ? 0 : 0.95));
         L *= master;
 
@@ -212,7 +267,8 @@ export class Runner {
             const w = lb / (la + lb);
             for (let i = 0; i < 3; i++) this.c[i] = lerp(this.c[i], this.c2[i], w);
           }
-          if (this.white > 0.01) for (let i = 0; i < 3; i++) this.c[i] = lerp(this.c[i], 1, this.white * 0.85);
+          const pale = Math.max(this.white * 0.85, hot * hot * 0.3);
+          if (pale > 0.01) for (let i = 0; i < 3; i++) this.c[i] = lerp(this.c[i], 1, pale);
           f.r = this.c[0];
           f.g = this.c[1];
           f.b = this.c[2];
@@ -225,9 +281,9 @@ export class Runner {
 
         // Dark lamps travel to where the next cue needs them, so nobody sees the move.
         if (L < 0.012 && N && pre) this.point(f, g, n, N.mv, pre.beat - this.beatZero, pace, 0);
-        else if (A && (la >= lb || !B)) this.point(f, g, n, A.mv, b, pace, p);
-        else if (B && lb > 0) this.point(f, g, n, B.mv, b, pace, 1);
-        else if (A) this.point(f, g, n, A.mv, b, pace, p);
+        else if (A && (la >= lb || !B)) this.point(f, g, n, A.mv, mb, pace, p);
+        else if (B && lb > 0) this.point(f, g, n, B.mv, mb, pace, 1);
+        else if (A) this.point(f, g, n, A.mv, mb, pace, p);
       }
     }
     if (jumped) this.rig.snap();
@@ -235,15 +291,15 @@ export class Runner {
     // ---------------------------------------------------------- strobes and blinders
     const strobeHit: Hit = o.strobe ? { p: 'random', lv: 1, c: -1 } : strobeFill ? { p: 'roll', lv: 1, c: -1 } : look.strobe;
     const blindHit: Hit = o.blind ? { p: 'down', lv: 1, c: -1 } : look.blind;
-    this.flash(this.rig.strobes, strobeHit, sig, b, p, pal, dt, o, false, k);
-    this.flash(this.rig.blinders, blindHit, sig, b, p, pal, dt, o, true, k);
+    this.flash(this.rig.strobes, strobeHit, sig, b, p, pal, dt, o, false, k * auto, T ? T.strobe : 0);
+    this.flash(this.rig.blinders, blindHit, sig, b, p, pal, dt, o, true, k * auto, T ? T.blind : 0);
 
     // ---------------------------------------------------------- pixel tape
     for (const key in STRIP) {
       const i = STRIP[key as keyof typeof STRIP];
       const s = look.strips[key as keyof typeof STRIP];
       const v = stripUniforms.uStrip.value[i];
-      const lv = (s ? s.lv : 0) * (live ? 0.8 + 0.35 * sig.kick : 1) * master;
+      const lv = (s ? s.lv : 0) * (live ? 0.8 + 0.35 * sig.kick : 1) * master * (T ? Math.min(1.2, lerp(0.45, 1, crew) + 0.45 * T.beams) : 1);
       if (s) {
         v.x = s.mode;
         v.y = s.rate;
@@ -259,14 +315,15 @@ export class Runner {
     stripUniforms.uVu.value = damp(stripUniforms.uVu.value, live ? sat(sig.low * 0.55 + sig.kick * 0.6) : 0.3 + 0.15 * Math.sin(this.idle), 26, dt);
 
     // ---------------------------------------------------------- lasers
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const l = this.lasers[i];
       const s = i < 2 ? look.laser[i] : undefined;
+      const own = i >= 2 && T ? T.lasers[i - 2] : undefined;
       let want = 0;
       if (s) {
         const x = fract(b);
         const gate = s.dm === 'kick' ? Math.max(sig.kick, 0.12) : s.dm === 'alt' ? ((Math.floor(b * 2) + i) & 1 ? 1 : 0.06) : s.dm === 'eighth' ? (fract(b * 2) < 0.55 ? 1 : 0.05) : s.dm === 'chase' ? 0.3 + 0.7 * (1 - x) : 1;
-        want = s.lv * (o.safe && s.dm !== 'on' ? 0.6 : gate);
+        want = s.lv * (o.safe && s.dm !== 'on' ? 0.6 : gate) * auto;
         l.kind = s.p;
         l.rate = s.rate;
         l.spread = s.spread;
@@ -274,6 +331,17 @@ export class Runner {
         l.color[0] = c[0];
         l.color[1] = c[1];
         l.color[2] = c[2];
+      } else if (own) {
+        want = own.lv;
+        if (want > 0.01) {
+          l.kind = own.kind;
+          l.rate = own.rate;
+          l.spread = own.spread;
+          const c = pal.c[own.c];
+          l.color[0] = c[0];
+          l.color[1] = c[1];
+          l.color[2] = c[2];
+        }
       } else if (i === 2 && o.laser) {
         l.kind = 'fan';
         l.rate = 0.5;
@@ -300,7 +368,7 @@ export class Runner {
       ring.roll = Math.cos(ph * 0.73 + i * 2.1) * h.swing;
     }
     this.setHalos();
-    this.ball = damp(this.ball, look.ball * master * k, 4, dt);
+    this.ball = damp(this.ball, look.ball * master * k * (T ? lerp(0.55, 1, crew) : 1), 4, dt);
     this.drones = look.drones;
     const f0 = pal.c[0];
     const f1 = pal.c[1];
@@ -316,7 +384,7 @@ export class Runner {
     cu.uWrist.value.x = w.lv > 0 ? w.mode : cu.uWrist.value.x;
     cu.uWrist.value.y = w.rate;
     cu.uWrist.value.z = w.dens;
-    cu.uWrist.value.w = damp(cu.uWrist.value.w, Math.max(w.lv * (live ? 0.75 + 0.45 * sig.kick : 1), this.white * 1.2) * (0.25 + 0.75 * master) * (site.bands ? 1 : 0), 9, dt);
+    cu.uWrist.value.w = damp(cu.uWrist.value.w, Math.max(w.lv * (live ? 0.75 + 0.45 * sig.kick : 1) * (T ? lerp(0.3, 1.1, T.crowd) : 1), this.white * 1.2) * (0.25 + 0.75 * master) * (site.bands ? 1 : 0), 9, dt);
     cu.uWristA.value.set(...pal.c[w.a]);
     cu.uWristB.value.set(...pal.c[w.b]);
     cu.uTorch.value.x = damp(cu.uTorch.value.x, look.torch, 0.7, dt);
@@ -325,12 +393,13 @@ export class Runner {
     const m = look.mood;
     const rate = peak ? 5 : 1.4;
     // The room reads the song: people join in only as far as the music carries them.
-    const drive = cue ? 0.55 + 0.45 * sig.energy : 1;
+    const drive = (cue ? 0.55 + 0.45 * sig.energy : 1) * (T ? lerp(0.3, 1.15, T.crowd) : 1);
+    const wild = T ? smooth(0.22, 0.7, T.crowd) : 1;
     M.sway = damp(M.sway, m.sway, rate, dt);
     M.bounce = damp(M.bounce, m.bounce * drive, rate, dt);
-    M.jump = damp(M.jump, m.jump * (cue ? smooth(0.35, 0.8, sig.energy + (peak ? 0.2 : 0)) : 1), rate, dt);
+    M.jump = damp(M.jump, m.jump * wild * (cue ? smooth(0.35, 0.8, sig.energy + (peak ? 0.2 : 0)) : 1), rate, dt);
     M.hands = damp(M.hands, m.hands * drive, rate, dt);
-    M.clap = damp(M.clap, m.clap, rate, dt);
+    M.clap = damp(M.clap, m.clap * wild, rate, dt);
     M.wave = damp(M.wave, m.wave, 1.2, dt);
     M.phone = damp(M.phone, m.phone, 0.9, dt);
     M.energy = damp(M.energy, cue ? sat(cue.energy * 0.5 + sig.energy * 0.6) : 0.2, 2, dt);
@@ -354,6 +423,17 @@ export class Runner {
     const from = site.borrow[g];
     if (from) for (const q of from) if (look.g[q]) return look.g[q];
     return undefined;
+  }
+
+  /** Which lamps light up for a hit: everything for a perfect one, a pattern for the others. */
+  private answers(part: number, f: Fixture): number {
+    switch (part) {
+      case 1: return f.n & 1 ? 1 : 0.4;
+      case 2: return f.n & 1 ? 0.4 : 1;
+      case 3: return Math.abs(f.u) > 0.45 ? 1 : 0.35;
+      case 4: return Math.abs(f.u) > 0.45 ? 0.35 : 1;
+      default: return 1;
+    }
   }
 
   private key(by: By, f: Fixture, n: number): number {
@@ -534,7 +614,8 @@ export class Runner {
     f.aim(d.x, d.y, d.z);
   }
 
-  private flash(list: Panel[], hit: Hit, sig: Signals, b: number, p: number, pal: Palette, dt: number, o: Overrides, bulb: boolean, k: number) {
+  /** `own` is a flash fired by hand, on top of the pattern. */
+  private flash(list: Panel[], hit: Hit, sig: Signals, b: number, p: number, pal: Palette, dt: number, o: Overrides, bulb: boolean, k: number, own = 0) {
     const col: RGB = bulb ? WARM : hit.c >= 0 ? pal.c[hit.c] : [1, 1, 1];
     const meter = sig.meter;
     const bar = ((b % meter) + meter) % meter;
@@ -556,6 +637,8 @@ export class Runner {
         case 'down': v = o.blind && bulb ? 1 : bulb ? Math.exp(-phrase * 0.9) + 0.4 * Math.exp(-bar * 1.6) : Math.exp(-bar * 2.4); break;
       }
       v = Math.min(1, v * hit.lv) * k;
+      // By hand: the panels flicker at random while the burst lasts, the bulbs simply glow up.
+      if (own > 0.01) v = Math.max(v, bulb ? own : list.length < 4 || hash1(i * 5.1 + Math.floor(this.idle * 22) * 1.7) > 0.42 ? own : 0);
       if (this.white > 0.02) v = Math.max(v, this.white);
       v *= this.master;
       if (o.safe) q.level = damp(q.level, v * (bulb ? 0.35 : 0.08), 4, dt);

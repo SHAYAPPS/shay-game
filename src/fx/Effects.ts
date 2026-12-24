@@ -46,6 +46,8 @@ export class Effects {
   readonly drones = new Drones();
   /** The person can switch pyro off for the whole show. */
   pyro = true;
+  /** Fire the planned effects. Off while somebody fires them by hand. */
+  auto = true;
   /** Smoke left hanging in the air, 0..1. */
   smoke = 0;
   sound: FxSound | null = null;
@@ -85,7 +87,7 @@ export class Effects {
       if (sig.t < this.lastT - 0.05 || sig.t > this.lastT + 0.7) this.seek(sig.t);
       while (this.qi < this.queue.length && this.queue[this.qi].at <= sig.t) {
         const { at, e } = this.queue[this.qi++];
-        this.trigger(e.kind, e.pat, e.power, e.dur, e.gap, e.seed, at - sig.t);
+        if (this.auto) this.trigger(e.kind, e.pat, e.power, e.dur, e.gap, e.seed, at - sig.t);
       }
       this.lastT = sig.t;
     }
@@ -93,10 +95,27 @@ export class Effects {
     this.drones.update(run.drones, time, dt, sig.kick, run.pal.c[0], run.pal.c[1]);
   }
 
+  /** Is there anything on this stage that can do it? */
+  can(kind: FxKind): boolean {
+    const F = site.fx;
+    switch (kind) {
+      case 'flame': return F.flames.length > 0;
+      case 'fireball': return F.balls.length > 0;
+      case 'co2': return F.co2.length > 0;
+      case 'spark': return F.sparks.length > 0;
+      case 'waterfall': return F.fall !== null;
+      case 'comet': return F.comets.length > 0;
+      case 'firework': return F.shells !== null;
+      case 'confetti':
+      case 'streamer': return F.guns.length > 0;
+      default: return true;
+    }
+  }
+
   /** `delay` in seconds; negative means it should have started a moment ago. */
   trigger(kind: FxKind, pat: FxEvent['pat'] = 'all', power = 1, dur = 0.5, gap = 0, seed = this.n++, delay = 0) {
     const isPyro = kind !== 'confetti' && kind !== 'streamer' && kind !== 'co2';
-    if (isPyro && !this.pyro) return;
+    if ((isPyro && !this.pyro) || !this.can(kind)) return;
     const t = this.now + delay;
     const r = new Rng(seed + 17);
     const F = site.fx;

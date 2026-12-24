@@ -3,6 +3,12 @@ import { GRID, type Section, type SectionKind, type SongMap } from '../audio/ana
 
 /** Beams, strobes, lasers, pyro. */
 export type Lane = 0 | 1 | 2 | 3;
+/**
+ * The desk from left to right. Beams and strobes lie under the two strongest fingers; what the crew buys later
+ * goes to the outside, so no button ever changes its place.
+ */
+export const DESK: readonly Lane[] = [3, 0, 1, 2];
+const leftHand = (l: Lane) => l === 3 || l === 0;
 /** The big button, across all lanes. */
 export const BIG = 4;
 export type Level = 'easy' | 'normal' | 'hard';
@@ -64,6 +70,7 @@ export interface ChartOptions {
 export function writeChart(map: SongMap, opt: ChartOptions): Chart {
   const rules = RULES[opt.level];
   const lanes = [...opt.lanes].sort((a, b) => a - b);
+  const desk = DESK.filter((l) => lanes.includes(l));
   const { beats, meter, downbeat } = map;
   const nb = beats.length;
   const T = 60 / map.bpm;
@@ -161,7 +168,6 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
     }
 
     const soft = !isPeak(s.kind) && s.kind !== 'build' && (s.energy < 0.34 || ((s.kind === 'break' || s.kind === 'bridge') && s.energy < 0.6));
-    const flip = (s.group + (isPeak(s.kind) ? 1 : 0)) % 2 === 1;
     const winding = s.kind === 'build' && !!S[si + 1] && isPeak(S[si + 1].kind);
     const windBeats = Math.max(meter, Math.round(1.7 / T));
 
@@ -233,12 +239,12 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
         const role = even ? (mod(at, meter * 2) < 0.01 ? 3 : odd && mi + hi > lo * 0.8 ? 1 : 0) : 2;
         const dt = c.t - backT;
         const phrase = Math.floor(at / (meter * 4));
-        let lane = laneFor(role, flip, phrase, Math.round(at / unit - 0.5), lanes, lo, hi);
+        let lane = laneFor(role, isPeak(s.kind), phrase + s.group, lanes, lo, hi);
         if (back >= 0 && dt < 0.19) {
           // Quick runs roll across the desk.
-          const i = lanes.indexOf(back as Lane);
+          const i = desk.indexOf(back as Lane);
           const dir = phrase % 2 ? -1 : 1;
-          lane = lanes[mod(i + dir, lanes.length)];
+          lane = desk[mod(i + dir, desk.length)];
         }
         const h = holding(c.t);
         if (h && h.lane === lane) lane = other(lane, lanes, [h.lane]);
@@ -363,24 +369,27 @@ const hashOf = (a: number, b: number) => {
   return s - Math.floor(s);
 };
 
+/** Buttons for a kick, a snare, what lies between, and the start of a phrase, for four phrases in a row. */
+const QUIET: Lane[][] = [[0, 1, 2, 3], [0, 1, 2, 0], [0, 2, 1, 3], [0, 1, 2, 0]];
+const LOUD: Lane[][] = [[0, 1, 2, 3], [3, 1, 0, 3], [0, 2, 1, 3], [3, 1, 2, 3]];
+const THREE: Lane[][] = [[0, 1, 2, 0], [0, 1, 2, 2], [0, 2, 1, 0], [2, 1, 0, 2]];
 /** Which button suits this kind of hit, among those there are. */
-function laneFor(role: number, flip: boolean, phrase: number, between: number, lanes: Lane[], low: number, high: number): Lane {
+function laneFor(role: number, loud: boolean, phrase: number, lanes: Lane[], low: number, high: number): Lane {
   const n = lanes.length;
   if (n === 1) return lanes[0];
   if (n === 2) return lanes[role === 1 ? 1 : role === 2 ? (high > low ? 1 : 0) : 0];
-  if (n === 3) return lanes[role === 1 ? 1 : role === 2 ? 2 : role === 3 && flip ? 2 : 0];
-  // With everything on stage, the verse leads with beams and the chorus with fire.
-  const swing = phrase % 2 === 1 && between % 4 === 3;
-  return lanes[flip ? [3, 1, swing ? 0 : 2, 3][role] : [0, 1, swing ? 3 : 2, 3][role]];
+  const p = phrase % 4;
+  if (n === 3) return lanes[THREE[p][role]];
+  return (loud ? LOUD : QUIET)[p][role];
 }
 /** The next free button, on the other hand if possible. */
 function other(lane: Lane, lanes: Lane[], busy: Lane[]): Lane {
-  const left = lane < 2;
+  const left = leftHand(lane);
   const free = lanes.filter((l) => l !== lane && !busy.includes(l));
-  return free.find((l) => l < 2 !== left) ?? free[0] ?? lane;
+  return free.find((l) => leftHand(l) !== left) ?? free[0] ?? lane;
 }
 function pairOf(lane: Lane, lanes: Lane[]): Lane {
-  const want: Lane[] = lane === 0 ? [3, 2] : lane === 1 ? [2, 3] : lane === 2 ? [1, 0] : [0, 1];
+  const want: Lane[] = lane === 0 ? [2, 1] : lane === 1 ? [0, 3] : lane === 2 ? [0, 3] : [1, 2];
   return want.find((l) => lanes.includes(l)) ?? lanes[0];
 }
 

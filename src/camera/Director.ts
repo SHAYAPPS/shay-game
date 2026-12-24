@@ -20,6 +20,12 @@ export class Director {
   pitch = 0;
   zoom = 1;
   readonly keys = new Set<string>();
+  /** Somebody is playing the show: steady pictures of the whole stage, with room for the notes in front. */
+  playing = false;
+  /** Where the middle of the stage belongs, as a share of half the picture's height above its centre. */
+  lift = 0;
+  private lifted = 0;
+  private punch = 0;
   private readonly pos = new THREE.Vector3(0, 9, 30);
   private readonly vel = new THREE.Vector3();
   private f = frame(0, 7.6, 21, 0, 14, -50, 62);
@@ -78,6 +84,11 @@ export class Director {
     this.wantZoom = 1;
   }
 
+  /** A blow that goes through the whole picture. */
+  hit(power: number) {
+    this.punch = Math.max(this.punch, power);
+  }
+
   /** Something big fires in this window? Then the camera should be on it. */
   private event(a: number, b: number): FxEvent | null {
     let best: FxEvent | null = null;
@@ -110,6 +121,11 @@ export class Director {
       if (e && this.rng.chance(fresh ? 0.75 : 0.62)) list = EVENT[e.kind] ?? list;
       else if (run.drones > 0 && this.rng.chance(0.3)) list = drones;
       else if (peak && !fresh && this.rng.chance(0.2) && run.style !== 'ballad' && run.style !== 'ambient') list = detail;
+      if (this.playing) {
+        // Hands and eyes are busy: long, calm pictures, and never the same one twice in a row.
+        list = site.camera.play;
+        len = m * fast * (peak ? 4 : 8);
+      }
       // Cut on the bar line.
       const into = b - c.beat;
       const next = Math.ceil((into + 0.5) / m) * m;
@@ -117,7 +133,7 @@ export class Director {
     }
     if (this.calm) list = list.filter((q) => !busy.includes(q));
     if (!list.length) list = STYLE.epic;
-    this.shot = this.rng.pickFresh(list, this.recent, 5);
+    this.shot = this.rng.pickFresh(list, this.recent, this.playing ? 2 : 5);
     this.side = this.rng.chance(0.5) ? 1 : -1;
     this.r = this.rng.next();
     this.n++;
@@ -139,8 +155,10 @@ export class Director {
       const live = sig.playing && run.cue !== null;
       const newCue = live && run.cue !== this.cue;
       // Every section starts with a new picture; inside it, cut on the planned bar.
-      const hard = newCue && (run.cue!.p0 === 0 || run.cue!.fade < 1 || !this.cue || this.cue.section !== run.cue!.section);
-      if (live ? hard || run.beat >= this.endBeat || run.beat < this.startBeat - 1 : time - this.idleAt > 14 || this.endBeat < -1e8) this.cut(run, sig, time, newCue);
+      const hard = newCue && (run.cue!.p0 === 0 || run.cue!.fade < 1 || !this.cue || this.cue.section !== run.cue!.section) && !(this.playing && run.beat < this.startBeat + sig.meter * 2);
+      // A new venue has its own camera positions.
+      const lost = !(this.shot in site.camera.moves);
+      if (lost || live ? lost || hard || run.beat >= this.endBeat || run.beat < this.startBeat - 1 : time - this.idleAt > 14 || this.endBeat < -1e8) this.cut(run, sig, time, newCue);
       this.cue = live ? run.cue : null;
       if (!live && this.endBeat > 0 && this.cue === null) this.endBeat = 0;
       const t = time - this.t0;
@@ -164,7 +182,8 @@ export class Director {
     const n = (q: number) => noise1(s * (0.7 + q * 0.13) + q * 31.7) * 2 - 1;
     const dist = Math.hypot(o.tx - o.x, o.ty - o.y, o.tz - o.z);
     const ang = h * 0.012;
-    const kick = this.shakeE * h * 0.0065;
+    this.punch *= Math.exp(-dt * 5.5);
+    const kick = (this.shakeE * h + this.punch * 1.6 * calm) * 0.0065;
     const jig = fract(run.beat) * TAU;
     o.y += h * 0.05 * n(1) + (o.shake > 0.9 && sig.playing ? 0.035 * calm * run.mood.jump * Math.sin(jig) : 0);
     cam.position.set(o.x + h * 0.05 * n(2), o.y, o.z + h * 0.04 * n(3));
@@ -180,9 +199,12 @@ export class Director {
       cam.rotateOnWorldAxis(UP, this.yaw);
       cam.rotateX(this.pitch);
     }
+    // Make room for the desk by tilting down, which moves the stage up in the picture.
+    this.lifted = damp(this.lifted, this.lift, 3, dt);
+    if (this.lifted > 0.001) cam.rotateX(-Math.atan(this.lifted * Math.tan((cam.fov * Math.PI) / 360)));
     // Portrait phones need a wider lens to hold the stage.
     const fit = cam.aspect < 1.2 ? lerp(1.42, 1, clamp((cam.aspect - 0.45) / 0.75, 0, 1)) : 1;
-    const fov = clamp(o.fov * fit * this.zoom, 12, 100);
+    const fov = clamp(o.fov * fit * this.zoom * (1 - 0.05 * this.punch * calm), 12, 100);
     if (Math.abs(cam.fov - fov) > 0.001) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

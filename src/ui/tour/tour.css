@@ -1,0 +1,28 @@
+/* ------------------------------------------------------------ the desk during a song */
+.hud { position: fixed; inset: 0; pointer-events: none; color: var(--ink); font: 500 16px/1.3 var(--text); }
+.hud > canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: auto; touch-action: none; }
+.hud .progress { position: absolute; inset: 0 0 auto; height: 4px; background: rgb(9 9 10 / 0.45); }
+.hud .progress i { display: block; height: 100%; background: var(--ink); transform-origin: 0 50%; transform: scaleX(0); }
+.hud header { position: absolute; inset: 0 0 auto; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: calc(18px + env(safe-area-inset-top)) var(--edge) 60px; background: linear-gradient(rgb(9 9 10 / 0.62), rgb(9 9 10 / 0.3) 55%, transparent); }
+.song-now { min-width: 0; }
+.song-now h2 { margin: 0; font: 800 38px/0.98 var(--display); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.song-now p { margin: 4px 0 0; color: var(--ink2); }
+.song-now .next { margin-top: 8px; font: 700 24px/1 var(--display); color: var(--ink); }
+.song-now .next.hot { color: #ffe14a; }
+.tally { flex: none; display: flex; align-items: flex-start; gap: 14px; text-align: right; pointer-events: auto; }
+.tally .ic { margin: -4px -8px 0 0; background: rgb(9 9 10 / 0.4); }
+.score { display: block; font: 900 54px/0.86 var(--display); font-variant-numeric: tabular-nums; }
+.stars { display: inline-flex; }
+.stars .dim { fill: rgb(246 244 239 / 0.26); }
+.stars .lit { fill: #ffe14a; }
+.tally .stars { margin-top: 8px; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
+.showtime { position: absolute; left: 50%; top: 32%; transform: translateX(-50%) rotate(-2deg); padding: 6px 22px 8px; min-height: 52px; background: #ffe14a; color: #17150c; font: 900 40px/1 var(--display); pointer-events: auto; clip-path: polygon(0 5%, 1.2% 0, 40% 3%, 99% 0, 100% 24%, 99.2% 50%, 100% 95%, 61% 98%, 1% 100%, 0.4% 60%); animation: offer 0.9s ease-in-out infinite alternate; touch-action: none; }
+.showtime kbd { margin-left: 14px; font: 700 17px/1 var(--text); vertical-align: middle; }
+@keyframes offer { to { transform: translateX(-50%) rotate(-2deg) scale(1.07); } }
+.hud.tall .score { font-size: 40px; }
+.hud.tall .song-now h2 { font-size: 27px; }
+.hud.tall header { padding: calc(14px + env(safe-area-inset-top)) 14px 40px; gap: 12px; }
+.hud.tall .showtime { top: 25%; }
+@media (pointer: coarse) {
+  .showtime kbd { display: none; }
+}

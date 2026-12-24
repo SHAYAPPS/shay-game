@@ -4,6 +4,7 @@ import { World } from './World';
 import { U } from './render/shared';
 import { LOOKS, PRESHOW, type LookMaker } from './show/looks';
 import { PALETTES } from './show/palettes';
+import type { Touch } from './show/runner';
 import { quietSignals } from './show/signals';
 import type { Cue, Look, ShowPlan } from './show/types';
 import { Rng } from './core/math';
@@ -34,7 +35,7 @@ const shots: Record<string, Shot> = {
   imag: { pos: [45, 13.5, -14], look: [51.5, 14.5, -43], fov: 42 },
   close: { pos: [14, 7, -28], look: [-4, 10, -56], fov: 50 },
 };
-const over = { strobe: false, blind: false, black: false, white: false, laser: false, palette: null, safe: false };
+const over = { strobe: false, blind: false, black: false, white: false, laser: false, palette: null, safe: false, play: null as Touch | null };
 
 function stageLook(l: Look, pal: number, p0: number, kind: Cue['kind']): ShowPlan {
   const cue: Cue = { t: 0, end: 1000, beat: 0, beats: 2000, look: l, pal: PALETTES[pal], kind, section: 0, p0, p1: p0, fade: 0, energy: 0.9, visual: 0, shots: 'epic', fill: 'none' };

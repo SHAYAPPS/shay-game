@@ -644,6 +644,17 @@ export const LOOKS = {
   outro: [farewell],
 } satisfies Record<string, LookMaker[]>;
 
+/** Everything dark but the screens: for a bar of silence, or a single voice. Only used when somebody asks for it. */
+const onlyScreens: LookMaker = (_r, _e) =>
+  look('Only screens', {
+    g: {},
+    strips: { frame: strip(SM.solid, 0.12), riser: strip(SM.breathe, 0.12, 0.25) },
+    screens: 'ambient',
+    mood: mood({ sway: 0.2, phone: 0.12 }),
+    facade: 0,
+  });
+export const SPECIAL: LookMaker[] = [onlyScreens];
+
 /** Trim a look down to a lower budget, so the first chorus never empties the tank. */
 export function hold(l: Look, share: number): Look {
   if (share >= 0.99) return l;

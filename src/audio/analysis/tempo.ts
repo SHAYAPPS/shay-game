@@ -322,6 +322,52 @@ export function trackBeats(onset: Float32Array, onLow: Float32Array, onMid: Floa
   }
 }
 
+/**
+ * Beats from a tempo somebody wrote down, for songs that change it on the way. Listening only fixes where exactly the
+ * bars begin. Between two tempos the last bar is stretched a little, so that the count of bars goes on unbroken.
+ */
+export function countBy(parts: { from: number; bpm: number; one: number }[], onset: Float32Array, onLow: Float32Array, duration: number): Beats & { phase: number } {
+  const n = onset.length;
+  const v = new Float32Array(n);
+  for (let i = 0; i < n; i++) v[i] = Math.min(5, onset[i]) + Math.min(5, onLow[i]) * 1.2;
+  const env = smooth(v, 0.9);
+  const at = (t: number) => {
+    const p = (t - 0.0085) * FPS;
+    const i = Math.floor(p);
+    return i < 0 || i + 1 >= n ? 0 : env[i] + (env[i + 1] - env[i]) * (p - i);
+  };
+  const times: number[] = [];
+  let phase = 0;
+  parts.forEach(({ from, bpm, one }, i) => {
+    const T = 60 / bpm;
+    const until = parts[i + 1]?.from ?? duration;
+    // Move the count by a few milliseconds to where the hits are.
+    let shift = 0;
+    let top = -1;
+    for (let d = -0.04; d <= 0.0401; d += 0.002) {
+      let s = 0;
+      for (let k = Math.ceil((from - one - d) / (T / 2)); one + d + (k * T) / 2 < until; k++) s += at(one + d + (k * T) / 2) * (k % 2 ? 0.5 : 1);
+      if (s > top) [top, shift] = [s, d];
+    }
+    const o = one + shift;
+    if (!i) {
+      const first = Math.ceil((from - o) / T - 0.02);
+      phase = ((-first % 4) + 4) % 4;
+      for (let k = first; o + k * T < until; k++) times.push(Math.max(0, o + k * T));
+      return;
+    }
+    // The first bar of the new tempo, and the last one of the old.
+    const start = o + Math.ceil((from - o) / (4 * T) - 0.02) * 4 * T;
+    while (times.length && ((times.length - 1 - phase) % 4 !== 0 || start - times[times.length - 1] < 2.6 * T)) times.pop();
+    const last = times[times.length - 1];
+    const beats = Math.max(1, Math.round((start - last) / (4 * T))) * 4;
+    for (let k = 1; k < beats; k++) times.push(last + ((start - last) * k) / beats);
+    for (let t = start; t < until; t += T) times.push(t);
+  });
+  const longest = parts.map((p, i) => ({ bpm: p.bpm, len: (parts[i + 1]?.from ?? duration) - p.from })).sort((a, b) => b.len - a.len)[0];
+  return { bpm: longest.bpm, confidence: 0.9, steady: parts.length === 1, times: Float32Array.from(times), phase };
+}
+
 export { smooth as smoothCurve };
 
 /** The tempo of an excerpt from a live source: same method, but it only has to hold for the last few seconds. */

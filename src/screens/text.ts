@@ -42,7 +42,7 @@ export class TextLayer {
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
     g.fillStyle = '#fff';
-    const words = title.trim().toUpperCase().split(/\s+/).slice(0, 14);
+    const words = title.trim().split(/\s+/).slice(0, 14);
     const maxW = c.width * 0.94;
     const maxH = c.height * (sub ? 0.76 : 0.94);
     let best = { size: 0, lines: [title] };
@@ -76,7 +76,7 @@ export class TextLayer {
   setRow(text: string) {
     const c = this.row;
     const g = c.getContext('2d')!;
-    const t = text.trim().toUpperCase() || 'HEADLINER';
+    const t = text.trim() || 'HEADLINER';
     g.font = `900 270px ${DISPLAY}`;
     const one = g.measureText(t).width + 120;
     const reps = Math.max(1, Math.round(1500 / one));

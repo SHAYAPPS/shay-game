@@ -1,14 +1,16 @@
 import { lerp, Rng, sat } from '../core/math';
 import type { Section, SongMap, Style } from '../audio/analysis/types';
-import { hold, LOOKS, type LookMaker } from './looks';
-import { choosePalettes } from './palettes';
-import type { Cue, FxEvent, FxKind, Layer, Look, Palette, ShotStyle, ShowPlan } from './types';
+import { hold, LOOKS, SPECIAL, type LookMaker } from './looks';
+import { choosePalettes, tint } from './palettes';
+import type { Cue, FxEvent, FxKind, Layer, Look, Palette, ShotStyle, ShowNotes, ShowPlan } from './types';
 
 export interface DesignOptions {
   /** Same seed, same show. Change it for a new take on the same song. */
   seed: number;
   /** Colours taken from the album art. */
   art?: Palette | null;
+  /** Wishes for this very song. */
+  notes?: ShowNotes | null;
 }
 
 type Taste = Partial<Record<FxKind, number>>;
@@ -23,14 +25,19 @@ const TASTE: Record<Style, Taste> = {
 
 const isPeak = (s: Section) => s.kind === 'drop' || s.kind === 'chorus';
 
+/** Every look by the name it goes by. */
+const BY_NAME = new Map([...Object.values(LOOKS).flat(), ...SPECIAL].map((m: LookMaker) => [m(new Rng(1), 0.9).name, m]));
+
 /**
  * Write a complete cue sheet for a song: which look runs when, in which colours, how each phrase
  * ends, and where the pyro goes. Everything lands on bar lines the analyser found.
  */
 export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
   const rng = new Rng(opt.seed);
+  const wish = opt.notes ?? {};
   const set = choosePalettes(rng, map.mood, map.drive, opt.art ?? null);
-  const taste = TASTE[map.style];
+  for (const k of ['main', 'peak', 'peak2', 'calm'] as const) if (wish.colours?.[k]) set[k] = tint(wish.colours[k], 'Made for this song');
+  const taste = { ...TASTE[map.style], ...wish.taste };
   const soft = map.style === 'ballad' || map.style === 'ambient';
   const beatT = 60 / map.bpm;
   const barT = beatT * map.meter;
@@ -60,6 +67,9 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
   const used: Record<string, LookMaker[]> = {};
   const fresh = (family: keyof typeof LOOKS, memory: number) => rng.pickFresh(LOOKS[family] as LookMaker[], (used[family] ??= []), memory);
 
+  /** How many different sections of a kind there have been so far. */
+  const groups: Partial<Record<Section['kind'], number>> = {};
+  const shown: Partial<Record<Section['kind'], number>> = {};
   const peakPals = [set.peak, set.main, set.peak2];
   let peakPal = 0;
   const signature = (s: Section) => {
@@ -99,6 +109,11 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
     }
     const n = LOOKS[family].length;
     v = { make: [fresh(family, Math.min(3, n - 1)), fresh(family, Math.min(3, n - 1)), fresh(family, Math.min(3, n - 1))], pal, visual: rng.int(0, 9999) };
+    const asked = (wish.looks?.[s.kind] ?? []).map((q) => BY_NAME.get(q)).filter((q): q is LookMaker => !!q);
+    if (asked.length) {
+      const k = (groups[s.kind] = (groups[s.kind] ?? -1) + 1);
+      v.make = [0, 1, 2].map((i) => asked[(k + i) % asked.length]);
+    }
     sign.set(s.group, v);
     return v;
   };
@@ -128,6 +143,8 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
     parts.forEach((n, pi) => {
       const make = sig.make[Math.min(peak ? pi + (s.repeat % 2 ? 1 : 0) : Math.floor(pi / 2), 2) % 3];
       const base = hold(make(rng, s.energy), share);
+      const walls = wish.screens?.[s.kind];
+      const wall = walls?.length ? walls[(shown[s.kind] = (shown[s.kind] ?? -1) + 1) % walls.length] : null;
       let pal = sig.pal;
       if (s === finale && pi === parts.length - 1 && peaks.length > 1 && !soft) pal = pi ? set.peak2 : pal;
       if (peak && pi % 2 === 1) pal = rotate(pal);
@@ -147,13 +164,13 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
         if (lastOfSection && intoPeak) fill = quietBefore(map, end, beatT) ? 'black' : soft ? 'none' : rng.chance(0.55) ? 'black' : 'white';
         else if (peak && lastOfPhrase && !soft) fill = rng.pick(['strobe', 'strobe', 'chase', 'black', 'none'] as const);
         else if (s.kind === 'verse' && lastOfPhrase && !soft && s.energy > 0.35 && rng.chance(0.4)) fill = 'chase';
-        const fade = peak ? (firstOfSection ? 0 : hi ? 0.25 : 0) : s.kind === 'build' ? 2 : s.kind === 'verse' ? (firstOfSection ? 1 : 2) : si === 0 ? 0 : 4;
+        const fade = s.bars <= 2 ? 0 : peak ? (firstOfSection ? 0 : hi ? 0.25 : 0) : s.kind === 'build' ? 2 : s.kind === 'verse' ? (firstOfSection ? 1 : 2) : si === 0 ? 0 : 4;
         cues.push({
           t: start,
           end,
           beat: beatOf(start),
           beats: Math.max(1, beatOf(end) - beatOf(start)),
-          look: { ...look, screens: screensFor(s, look, si === 0 && pi === 0, s === finale) },
+          look: { ...look, screens: si === 0 && pi === 0 ? 'title' : (wall ?? screensFor(s, look, s === finale)) },
           pal: hi && peak ? swap(pal) : pal,
           kind: s.kind,
           section: si,
@@ -268,8 +285,14 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
     } else if (want('firework', 0.9)) add('firework', finale.end, 'all', 0.9, 0.3);
   }
 
+  // What was picked by hand takes the place of anything alike close by.
+  for (const [t, kind, pat = 'all', dur = 0.5, power = 1] of wish.fx ?? []) {
+    for (let i = fx.length - 1; i >= 0; i--) if (fx[i].kind === kind && Math.abs(fx[i].t - t) < 0.7) fx.splice(i, 1);
+    fx.push({ t: Math.abs(snapBeat(map, t) - t) < 0.12 ? snapBeat(map, t) : t, kind, pat, dur, power, gap: pat === 'chase' || pat === 'chaseback' ? beatT / 4 : 0, seed: rng.int(0, 1e6) });
+  }
+
   fx.sort((a, b) => a.t - b.t);
-  return { seed: opt.seed, style: map.style, cues, fx, palettes: [set.main, set.peak, set.peak2, set.calm] };
+  return { seed: opt.seed, style: map.style, cues, fx, palettes: [set.main, set.peak, set.peak2, set.calm], words: wish.words };
 }
 
 // -------------------------------------------------------------------- helpers
@@ -312,8 +335,7 @@ function quietBefore(map: SongMap, t: number, beatT: number): boolean {
   return mean(t - beatT * 0.8, t - 0.03) < mean(t - beatT * 9, t - beatT * 2) * 0.62;
 }
 
-function screensFor(s: Section, look: Look, first: boolean, finale: boolean): Look['screens'] {
-  if (first) return 'title';
+function screensFor(s: Section, look: Look, finale: boolean): Look['screens'] {
   if (finale && s.energy > 0.8 && look.screens === 'peak') return s.repeat % 2 ? 'finale' : 'peak';
   return look.screens;
 }

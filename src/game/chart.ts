@@ -84,6 +84,12 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
     const next = i + 1 < nb ? beats[i + 1] : beats[i] + T;
     return beats[i] + (beat - i) * (next - beats[i]);
   };
+  /** Where the hit at this place in the count really falls. A machine is on time; a drummer leans a little. */
+  const lean = (beat: number) => {
+    const d = map.late?.[Math.round(beat * GRID)] ?? 0;
+    return (d / 1000) * sat((Math.abs(d) - 7) / 9);
+  };
+  const when = (beat: number) => timeOf(beat) + lean(beat);
 
   // ---------------------------------------------------------------- what the music does at each step
   const top = [1, 1, 1];
@@ -106,7 +112,7 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
   };
   const weigh = (beat: number, w: number) => 0.4 * hit(beat, 0, w) + 0.34 * hit(beat, 1, w) + 0.26 * hit(beat, 2, w);
   const loudAt = (t: number) => map.loud[clamp(Math.round(t * map.fps), 0, map.loud.length - 1)] ?? 0;
-  const stopped = (t: number) => map.stops.some(([a, b]) => t > a - 0.04 && t < b - 0.05);
+  const stopped = (t: number) => map.stops.some(([a, b]) => t > a - 0.04 && t < b - 0.05) || !!map.rests?.some(([a, b]) => t > a && t < b);
   // Nothing before the ears and hands are ready.
   let first = 2.4;
   while (first < map.duration * 0.5 && loudAt(first) < 14) first += 0.1;
@@ -120,6 +126,9 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
   const bigs: number[] = [];
   const big = (t: number, kind: SectionKind, power: number, room: number) => {
     if (t < first || t > final - 0.5 || stopped(t) || bigs.some((b) => Math.abs(b - t) < room)) return;
+    let i = 0;
+    while (i + 1 < nb && beats[i + 1] <= t + 0.01) i++;
+    if (Math.abs(beats[i] - t) < 0.02) t += lean(i);
     bigs.push(t);
     notes.push({ t, end: t, lane: BIG, kind, power });
   };
@@ -181,7 +190,7 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
       for (let b = 0; b + reach * 0.6 < until; b += reach) {
         const own = lanes.length > 2 ? [0, 2] : [0, 1];
         const lane = lanes[own[turn % own.length]];
-        const t = timeOf(b0 + b);
+        const t = when(b0 + b);
         const end = Math.min(timeOf(b0 + b + Math.min(reach, total - b) * 0.75), final);
         if (end - t < 0.9 || t < first || stopped(t) || stopped(end) || nearBig(end, 0.6, 0.1) || nearBig(t, 0.5, 0.5) || loudAt(t + 0.1) < 10) continue;
         turn++;
@@ -225,7 +234,7 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
       kept[ci] = pick;
       before = (pick >> (steps - 1)) & 1;
       const taken: { beat: number; t: number }[] = [];
-      for (let k = 0; k < steps; k++) if ((pick >> k) & 1) taken.push({ beat: from + k * step, t: timeOf(from + k * step) });
+      for (let k = 0; k < steps; k++) if ((pick >> k) & 1) taken.push({ beat: from + k * step, t: when(from + k * step) });
       if (winding && b + len >= total - 0.01) wind(b0 + total, taken);
 
       // ------------------------------------------------------------ which button?
@@ -403,6 +412,7 @@ function pairOf(lane: Lane, lanes: Lane[]): Lane {
 
 /** Long recordings stop at a good moment: the end of a peak, about four minutes in at most. */
 export function cutFor(map: SongMap, most = 255): number | null {
+  if (map.marks?.cut) return map.marks.cut;
   if (map.duration <= most + 20) return null;
   let best: number | null = null;
   let top = -1;
@@ -424,8 +434,18 @@ function tidy(notes: Note[], r: Rules): Note[] {
   notes.sort((a, b) => a.t - b.t || b.end - a.end || a.lane - b.lane);
   const free = [-9, -9, -9, -9, -9];
   const out: Note[] = [];
+  // Nothing crowds a big moment, and what lies too close together loses its weaker half.
+  const bigs = notes.filter((n) => n.lane === BIG).map((n) => n.t);
+  const near = r.gap * 0.86;
+  const crowded = (n: Note) => n.lane !== BIG && bigs.some((b) => Math.abs(b - n.t) < near);
   for (const n of notes) {
-    if (n.t < free[n.lane]) continue;
+    if (n.t < free[n.lane] || crowded(n)) continue;
+    const was = out[out.length - 1];
+    if (was && n.t - was.t > 0.01 && n.t - was.t < near && was.lane !== BIG && n.lane !== BIG) {
+      if (was.end > was.t || n.end > n.t || was.power >= n.power || (out[out.length - 2]?.t ?? -9) > was.t - 0.01) continue;
+      out.pop();
+      free[was.lane] = -9;
+    }
     let same = 0;
     let clash = false;
     for (let i = out.length - 1; i >= 0 && n.t - out[i].t < 0.01; i--) {

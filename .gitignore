@@ -4,3 +4,6 @@ dist-single/
 .vite/
 *.local
 .DS_Store
+# Songs that are only for the person who made this copy. Never put them in a public place.
+private/
+dist-private/

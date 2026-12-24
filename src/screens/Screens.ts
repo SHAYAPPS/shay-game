@@ -5,8 +5,8 @@ import { V_FULLSCREEN } from '../render/glsl';
 import type { Runner } from '../show/runner';
 import type { Signals } from '../show/signals';
 import type { ShowPlan, VisualFamily } from '../show/types';
-import { FAMILIES, visualSource } from './visuals';
-import { TextLayer } from './text';
+import { FAMILIES, VISUALS, visualSource } from './visuals';
+import { DISPLAY, TextLayer } from './text';
 
 const TEXT = { none: 0, title: 1, rows: 2, stamp: 3, count: 4 } as const;
 
@@ -66,6 +66,7 @@ export class Screens {
   private artist = '';
   private blockFor = '';
   private rowFor = '';
+  private wordsFor: string[] | undefined;
   private textOn = 0;
   private textMode: number = TEXT.none;
   private tCue = 0;
@@ -213,10 +214,16 @@ export class Screens {
     this.avgMat.uniforms.uLod.value = Math.max(3, Math.log2(h / 8));
   }
 
+  /** Letters beyond plain Latin come in font files of their own, which are fetched when they are first needed. */
+  private letters(text: string) {
+    if (/^[\0-\xff\u2010-\u2026]*$/.test(text)) return;
+    document.fonts.load(`900 200px ${DISPLAY}`, text).then(() => (this.blockFor = this.rowFor = ''), () => {});
+  }
   /** Fonts must be loaded before this draws, or the walls fall back to a system face. */
   setSong(title: string, artist: string, art: THREE.Texture | null) {
     this.title = title;
     this.artist = artist;
+    this.letters(title + artist);
     this.shared.uArt.value = art;
     this.shared.uHasArt.value = art ? 1 : 0;
     this.blockFor = this.rowFor = '';
@@ -224,6 +231,7 @@ export class Screens {
 
   setBrand(name: string) {
     this.brand = name.trim() || 'Headliner';
+    this.letters(this.brand);
     this.blockFor = this.rowFor = '';
   }
 
@@ -260,8 +268,9 @@ export class Screens {
     return m;
   }
 
-  private static choose(family: VisualFamily, index: number, hasArt: boolean): string {
-    const list = FAMILIES[family].filter((n) => n !== 'artwork' || hasArt);
+  private static choose(family: string, index: number, hasArt: boolean): string {
+    if (family in VISUALS) return family;
+    const list = (FAMILIES[family as VisualFamily] ?? FAMILIES.groove).filter((n) => n !== 'artwork' || hasArt);
     return list[Math.floor(hash1(index * 0.731 + 11.3) * list.length) % list.length];
   }
 
@@ -355,6 +364,8 @@ export class Screens {
     let title = this.title;
     let sub = this.artist;
     let digit = 0;
+    /** Words chosen for a song are written exactly as they were given. */
+    let exact = false;
     if (!live) {
       mode = TEXT.title;
       title = this.brand;
@@ -363,19 +374,34 @@ export class Screens {
       const into = (sig.t - cue.t) / sig.spb;
       const left = (cue.end - sig.t) / sig.spb;
       const r = hash1(cue.visual * 0.37 + cue.section * 5.1);
+      const { words } = run;
+      if (words !== this.wordsFor) this.letters((this.wordsFor = words)?.join('') ?? '');
+      if (words?.length) {
+        title = words[0];
+        exact = true;
+      }
       if (cue.kind === 'intro' && cue.section === 0 && this.title) mode = into > 1 && left > 1 ? TEXT.title : TEXT.none;
       else if (cue.kind === 'outro' && this.title) mode = into > 4 && left > 2 ? TEXT.title : TEXT.none;
       else if (cue.kind === 'build' && cue.p1 > 0.99 && left < sig.meter && cue.beats >= 16 && cue.fill !== 'none') {
         mode = TEXT.count;
         digit = Math.min(3, Math.floor(left));
       } else if ((cue.kind === 'drop' || cue.kind === 'chorus') && into < 16) {
-        if (r < 0.2) mode = TEXT.rows;
-        else if (r < 0.36) mode = TEXT.stamp;
-        if (r < 0.1 || (r > 0.28 && r < 0.36)) title = this.brand;
+        if (words?.length) {
+          // Somebody has chosen what to write, and the start of the section is the moment for it.
+          if (cue.p0 === 0) {
+            mode = r < 0.5 ? TEXT.rows : TEXT.stamp;
+            title = words[(cue.section >> 1) % words.length];
+          }
+        } else {
+          if (r < 0.2) mode = TEXT.rows;
+          else if (r < 0.36) mode = TEXT.stamp;
+          if (r < 0.1 || (r > 0.28 && r < 0.36)) title = this.brand;
+        }
       }
       if (cue.fill === 'black' && left < 1) mode = TEXT.none;
     }
     if (this.mediaMix > 0.5 && mode !== TEXT.count) mode = TEXT.none;
+    if (!exact) title = title.toUpperCase();
     const wantBlock = `${title}|${mode === TEXT.title ? sub : ''}`;
     if ((mode === TEXT.title || mode === TEXT.stamp) && wantBlock !== this.blockFor) {
       this.text.setBlock(title, mode === TEXT.title ? sub : '');

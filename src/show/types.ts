@@ -115,7 +115,8 @@ export interface Look {
   strobe: Hit;
   blind: Hit;
   strips: Partial<Record<'arch' | 'halo' | 'wing' | 'riser' | 'runway' | 'frame' | 'bowl', Strip>>;
-  screens: VisualFamily;
+  /** A family to choose from, or the name of one picture. */
+  screens: VisualFamily | (string & {});
   wrist: Strip;
   torch: number;
   mood: Mood;
@@ -171,10 +172,29 @@ export interface FxEvent {
   seed: number;
 }
 
+/** Colours by name, or three of one's own as #rrggbb. */
+export type Tint = string | [string, string, string];
+/** Wishes for the show of one particular song, from somebody who knows it. */
+export interface ShowNotes {
+  colours?: Partial<Record<'main' | 'peak' | 'peak2' | 'calm', Tint>>;
+  /** Names of looks for a kind of section, in the order in which they come. */
+  looks?: Partial<Record<SectionKind, string[]>>;
+  /** Names of pictures (or families of them) for the big screens, likewise. */
+  screens?: Partial<Record<SectionKind, string[]>>;
+  /** What the screens write when the song peaks, in place of its title. */
+  words?: string[];
+  /** More or less of an effect than usual: 0 for never, 2 for twice as often. */
+  taste?: Partial<Record<FxKind, number>>;
+  /** Effects at moments picked by hand: seconds, kind, places, how long, how strong. */
+  fx?: [t: number, kind: FxKind, pat?: FxEvent['pat'], dur?: number, power?: number][];
+}
+
 export interface ShowPlan {
   seed: number;
   style: Style;
   cues: Cue[];
   fx: FxEvent[];
   palettes: Palette[];
+  /** For the big screens, when the song peaks. */
+  words?: string[];
 }

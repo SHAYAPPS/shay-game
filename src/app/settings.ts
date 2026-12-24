@@ -40,5 +40,5 @@ const gentle = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced
 
 export const DEFAULTS: Settings = {
   volume: 0.85, muted: false, shuffle: false, repeat: 'all', gap: 'cheer', pyro: true, safe: gentle, calm: gentle, haze: 1, colours: 'auto', crowd: 0.55, effects: 0.55, echo: 0.3, follow: true, timing: 0,
-  name: '', quality: 'auto', camera: 'auto', venue: 'stadium', whole: false, list: 'house', track: '',
+  name: '', quality: 'auto', camera: 'auto', venue: 'stadium', whole: false, list: '', track: '',
 };

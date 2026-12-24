@@ -7,7 +7,7 @@ import { facade } from '../venue/Stadium';
 import { PRESHOW } from './looks';
 import { PALETTES } from './palettes';
 import type { Signals } from './signals';
-import type { By, Col, Cue, Dim, Hit, LaserKind, Layer, Look, Mood, Move, Palette, ShowPlan, StrobeKind, VisualFamily, Wave } from './types';
+import type { By, Col, Cue, Dim, Hit, LaserKind, Layer, Look, Mood, Move, Palette, ShowPlan, StrobeKind, Wave } from './types';
 
 export interface LaserState {
   kind: LaserKind;
@@ -71,7 +71,7 @@ export interface Overrides {
 }
 
 export interface ScreenCue {
-  family: VisualFamily;
+  family: Look['screens'];
   index: number;
   pal: Palette;
   /** 0 when blacked out. */
@@ -122,6 +122,10 @@ export class Runner {
   private fadeSec = 1;
   private idle = 0;
   private plan: ShowPlan | null = null;
+  /** What the big screens may write, if somebody has chosen it for this song. */
+  get words() {
+    return this.plan?.words;
+  }
   /** Beats before the first downbeat; cues count from the start of the recording. */
   private beatZero = 0;
   private ci = 0;

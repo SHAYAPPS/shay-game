@@ -220,7 +220,7 @@ export class Tour {
   }
   private facts(t: Track): Facts | null {
     const k = t.learned ?? t.hint;
-    return k ? { bpm: k.bpm, drops: k.drops, style: k.style } : null;
+    return k ? { bpm: k.bpm, drops: k.drops, style: k.style, sing: t.sing } : null;
   }
   private pick(g: Gig) {
     const s = this.s!;

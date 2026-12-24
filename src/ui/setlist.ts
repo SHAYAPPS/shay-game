@@ -1,6 +1,6 @@
 import type { Show } from '../app/Show';
 import { KEY_NAMES } from '../audio/analysis/types';
-import { chosen, ACCEPT, type Incoming, type Playlist, type Track } from '../library/library';
+import { chosen, ACCEPT, FIRST_LIST, type Incoming, type Playlist, type Track } from '../library/library';
 import { clockText, h, icon, plural, spoken } from './dom';
 import { askText, openMenu, type Item } from './menu';
 
@@ -17,7 +17,7 @@ const touch = () => matchMedia('(pointer: coarse)').matches;
 export class SetList {
   readonly el: HTMLElement;
   /** The list being looked at; not always the one that is playing. */
-  viewing = 'house';
+  viewing = FIRST_LIST;
   private readonly pick = h('select', { id: 'which-list', 'aria-label': 'Playlist' });
   private readonly sum = h('p', { class: 'sum' });
   private readonly rows = h('ol', { class: 'songs', id: 'songs' });

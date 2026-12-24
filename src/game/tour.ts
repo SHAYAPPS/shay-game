@@ -9,12 +9,14 @@ export interface Facts {
   bpm: number;
   drops: number;
   style: string;
+  /** Known to be sung along to. */
+  sing?: boolean;
 }
 export const WISHES: Record<WishId, { text: string; ok: (f: Facts | null, song: SongRecord | undefined) => boolean }> = {
   fast: { text: 'something fast, 124 beats a minute or more', ok: (f) => !!f && f.bpm >= 123.5 },
   slow: { text: 'a slower one, under 112 beats a minute', ok: (f) => !!f && f.bpm < 112 },
   drop: { text: 'a song with a real drop', ok: (f) => !!f && f.style === 'electronic' && f.drops > 0 },
-  sing: { text: 'something they can sing along to', ok: (f) => !!f && f.style !== 'electronic' },
+  sing: { text: 'something they can sing along to', ok: (f) => !!f && (f.sing ?? f.style !== 'electronic') },
   new: { text: 'a song you have not played on this tour yet', ok: (_, s) => !s?.plays },
   hit: { text: 'a song you have already played with four stars or more', ok: (_, s) => (s?.stars ?? 0) >= 4 },
 };

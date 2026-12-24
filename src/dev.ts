@@ -5,7 +5,10 @@ import { U } from './render/shared';
 import { LOOKS, PRESHOW, type LookMaker } from './show/looks';
 import { PALETTES } from './show/palettes';
 import type { Touch } from './show/runner';
-import { quietSignals } from './show/signals';
+import { quietSignals, SongReader } from './show/signals';
+import { designShow } from './show/designer';
+import type { SongMap } from './audio/analysis/types';
+import { unpack, type Sheet } from './audio/sheet';
 import type { Cue, Look, ShowPlan } from './show/types';
 import { Rng } from './core/math';
 import { poseShot } from './camera/Director';
@@ -116,5 +119,34 @@ flat.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flatMat), {
   world.renderer.setRenderTarget(null); world.renderer.autoClear = false; world.renderer.render(flat, new THREE.Camera());
   world.renderer.getContext().finish();
   return { look: name };
+};
+/** Any moment of a song that has been learned beforehand, with the show as the visitor would see it. */
+const known = new Map<string, { map: SongMap; plan: ShowPlan }>();
+(window as any).dev.song = async (id: string, t: number, view: string, w: number, h: number, opt: any = {}) => {
+  let k = known.get(id);
+  if (!k) {
+    const sheet: Sheet = await (await fetch(`music/${id}.json`)).json();
+    const map = unpack(sheet.map);
+    known.set(id, (k = { map, plan: designShow(map, { seed: opt.seed ?? 1, notes: sheet.show }) }));
+  }
+  const { map, plan } = k;
+  const sr = world.screens;
+  sr.setSong(opt.title ?? id, opt.artist ?? '', null);
+  world.runner.setPlan(plan, map.downbeat);
+  world.fx.setPlan(plan);
+  world.fx.clear();
+  await sr.prepare(world.renderer, plan);
+  const reader = new SongReader(map);
+  const run = opt.run ?? 3;
+  for (let i = 0; i <= run * 30; i++) world.step(reader.read(Math.max(0, t - run + i / 30), true), 1 / 30, over);
+  await document.fonts.ready;
+  world.step(reader.read(t, true), 1 / 60, over);
+  const cue = plan.cues.find((c) => t >= c.t && t < c.end);
+  return { look: cue?.look.name, screens: cue?.look.screens, kind: cue?.kind, pal: cue?.pal.name, ...frame(view, w, h, opt) };
+};
+(window as any).dev.plan = async (id: string) => {
+  await (window as any).dev.song(id, 5, 'foh', 64, 36, { run: 0 });
+  const { plan } = known.get(id)!;
+  return { cues: plan.cues.map((c) => [+c.t.toFixed(1), c.kind, c.look.name, c.look.screens, c.fill, c.shots]), fx: plan.fx.map((f) => [+f.t.toFixed(2), f.kind, f.pat, +f.dur.toFixed(2)]) };
 };
 (window as any).ready = true;

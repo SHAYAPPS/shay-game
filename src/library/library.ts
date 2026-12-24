@@ -1,6 +1,8 @@
 import { MAP_VERSION, type SongMap } from '../audio/analysis/types';
+import type { Sheet } from '../audio/sheet';
 import { hashString } from '../core/math';
-import type { Palette } from '../show/types';
+import { tint } from '../show/palettes';
+import type { Palette, Tint } from '../show/types';
 import { coverColours, drawCover, shrink } from './art';
 import { Store } from './store';
 import { fromName, readTags } from './tags';
@@ -21,8 +23,10 @@ export interface Track {
   album: string;
   /** Seconds; 0 until known. */
   duration: number;
-  /** Songs that come with the page. */
+  /** Songs that come with the page: the recording, what was learned from it beforehand, and a picture. */
   url?: string;
+  sheet?: string;
+  cover?: string;
   /** Original file name, to match playlists against. */
   file?: string;
   art?: Blob;
@@ -30,6 +34,8 @@ export interface Track {
   learned?: Learned;
   /** What is known about songs that come with the page before they are learned. */
   hint?: Pick<Learned, 'bpm' | 'drops' | 'style'>;
+  /** A crowd sings along to this one, whatever its style. */
+  sing?: boolean;
   /** Which version of the show it gets. */
   seed: number;
 }
@@ -55,7 +61,7 @@ export interface Imported {
 }
 
 const demo = (id: string, title: string, duration: number, seed: number, bpm: number, drops: number, style: string): Track => ({
-  id: `demo-${id}`, title, artist: 'The House Band', album: 'Headliner', duration, url: `music/${id}.mp3`, seed, hint: { bpm, drops, style },
+  id: `demo-${id}`, title, artist: 'The House Band', album: 'Headliner', duration, url: `music/${id}.mp3`, sheet: `music/${id}.json`, seed, hint: { bpm, drops, style },
 });
 export const DEMOS: Track[] = [
   demo('afterglow', 'Afterglow', 213.8, 220, 128, 2, 'electronic'),
@@ -63,7 +69,15 @@ export const DEMOS: Track[] = [
   demo('hold-the-light', 'Hold the Light', 187.1, 786, 74, 2, 'ballad'),
   demo('breaker', 'Breaker', 175.3, 883, 174, 2, 'electronic'),
 ];
+/** Songs built into a private copy of the page; see tools/private-songs.mjs. */
+declare const __PACK__: (Track & { tint?: Tint })[];
+const PACK: Track[] = __PACK__.map(({ tint: c, ...t }) => ({ ...t, ...(c && !t.cover && { colours: tint(c, 'Made for this song') }) }));
+const BUILT_IN = [...PACK, ...DEMOS];
 const HOUSE: Playlist = { id: 'house', name: 'House band', tracks: DEMOS.map((t) => t.id), fixed: true };
+/** Lists that come with the page. */
+const FIXED: Playlist[] = [...(PACK.length ? [{ id: 'pack', name: 'Your songs', tracks: PACK.map((t) => t.id), fixed: true }] : []), HOUSE];
+export const FIRST_LIST = FIXED[0].id;
+const isBuiltIn = (id: string) => /^(demo|pack)-/.test(id);
 export const MY_SONGS = 'mine';
 
 const AUDIO = /\.(mp3|m4a|m4b|aac|mp4|flac|wav|wave|ogg|oga|opus|weba|webm|aif|aiff|caf|mov)$/i;
@@ -110,7 +124,7 @@ const baseName = (p: string) => p.split(/[\\/]/).pop()!.toLowerCase();
 /** The person's songs and playlists. */
 export class Library {
   readonly tracks = new Map<string, Track>();
-  lists: Playlist[] = [HOUSE];
+  lists: Playlist[] = [...FIXED];
   readonly store = new Store();
   private readonly covers = new Map<string, string>();
   private readonly listeners = new Set<() => void>();
@@ -123,16 +137,16 @@ export class Library {
   }
 
   async open() {
-    for (const t of DEMOS) this.tracks.set(t.id, { ...t });
+    for (const t of BUILT_IN) this.tracks.set(t.id, { ...t });
     await this.store.open();
     for (const t of await this.store.all<Track>('tracks')) {
       const own = this.tracks.get(t.id);
       // Songs that come with the page keep their built-in details, plus what was learned.
-      if (own) Object.assign(own, { learned: t.learned, seed: t.seed });
-      else if (!t.id.startsWith('demo-')) this.tracks.set(t.id, t);
+      if (own) Object.assign(own, { learned: t.learned ?? own.learned, seed: t.seed });
+      else if (!isBuiltIn(t.id)) this.tracks.set(t.id, t);
     }
     const lists = await this.store.get<Playlist[]>('lists', 'all');
-    if (lists) this.lists = [HOUSE, ...lists.map((l) => ({ ...l, tracks: l.tracks.filter((id) => this.tracks.has(id)) }))];
+    if (lists) this.lists = [...FIXED, ...lists.map((l) => ({ ...l, tracks: l.tracks.filter((id) => this.tracks.has(id)) }))];
     // Anything removed just before the page was closed.
     await this.sweep([...this.tracks.keys()]);
     this.changed();
@@ -208,7 +222,7 @@ export class Library {
   /** Songs that are in no list any more give their space back. */
   private async sweep(ids: string[]) {
     for (const id of ids) {
-      if (id.startsWith('demo-') || this.lists.some((l) => l.tracks.includes(id))) continue;
+      if (isBuiltIn(id) || this.lists.some((l) => l.tracks.includes(id))) continue;
       this.tracks.delete(id);
       const url = this.covers.get(id);
       if (url?.startsWith('blob:')) URL.revokeObjectURL(url);
@@ -340,14 +354,35 @@ export class Library {
     return new Blob(parts, { type: 'audio/mpeg' });
   }
 
+  /** What was learned beforehand, for songs that bring it along. */
+  async sheet(t: Track): Promise<Sheet | null> {
+    if (!t.sheet) return null;
+    try {
+      const r = await fetch(t.sheet);
+      return r.ok ? ((await r.json()) as Sheet) : null;
+    } catch {
+      return null;
+    }
+  }
+  /** The cover as a file, if the song has one. */
+  async picture(t: Track): Promise<Blob | null> {
+    if (t.art || !t.cover) return t.art ?? null;
+    const r = await fetch(t.cover);
+    return r.ok ? r.blob() : null;
+  }
+
   async map(t: Track): Promise<SongMap | null> {
     const m = await this.store.get<SongMap>('maps', t.id);
     return m && m.version === MAP_VERSION ? m : null;
   }
   async keepMap(t: Track, m: SongMap) {
+    await this.store.put('maps', t.id, m);
+    await this.know(t, m);
+  }
+  /** Remember the main facts about a song. */
+  async know(t: Track, m: SongMap) {
     t.learned = { version: m.version, bpm: m.bpm, key: m.key, minor: m.minor, style: m.style, drops: m.drops.length, steady: m.steady };
     t.duration = m.duration;
-    await this.store.put('maps', t.id, m);
     await this.saveTrack(t);
   }
 
@@ -356,6 +391,7 @@ export class Library {
     let u = this.covers.get(t.id);
     if (!u) {
       if (t.art) u = URL.createObjectURL(t.art);
+      else if (t.cover) u = t.cover;
       else {
         const c = document.createElement('canvas');
         c.width = c.height = 160;

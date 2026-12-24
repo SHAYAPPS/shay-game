@@ -70,6 +70,11 @@ export interface SongMap {
    * as low, middle and high, 0..255. This is what the notes of the game are made from.
    */
   grid: Uint8Array;
+  /** How many milliseconds later (or earlier) than that twelfth the hit really falls. People are not machines. */
+  late: Int8Array;
+  /** Stretches with too loose a beat to play along with, as start/end pairs. */
+  rests?: [number, number][];
+  marks?: Marks;
   /** Waveform for the timeline: peak and low-band share per column. */
   wave: Uint8Array;
   waveLow: Uint8Array;
@@ -77,5 +82,33 @@ export interface SongMap {
 
 /** Steps per beat in `grid`. */
 export const GRID = 12;
-export const MAP_VERSION = 8;
+export const MAP_VERSION = 9;
+
+/** Good places to change songs, in seconds, each at the start of a bar. */
+export interface Marks {
+  /** Here a long song may stop when it is played by hand. */
+  cut?: number;
+  /** In a set, the next song takes over here. */
+  out?: number;
+  /** In a set, this song takes over here; what comes before runs under the end of the last one. */
+  into?: number;
+  /** After a hard switch it starts here, not at its very beginning. */
+  cold?: number;
+}
+/** What somebody who knows the song has written down for the analyser. */
+export interface SongNotes {
+  /**
+   * The tempo from a moment on, for songs that change it, or hide it well. `one` is the start of any bar in that
+   * stretch, give or take 40 ms.
+   */
+  tempo?: { from: number; bpm: number; one: number }[];
+  style?: Style;
+  /** Every section: where it starts (the nearest bar counts), what it is, and its energy if the numbers mislead. */
+  parts?: [start: number, kind: SectionKind, energy?: number][];
+  /** The moments when everything should hit at once. */
+  drops?: number[];
+  rests?: [number, number][];
+  marks?: Marks;
+  mood?: number;
+}
 export const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];

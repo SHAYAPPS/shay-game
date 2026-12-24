@@ -1,6 +1,6 @@
 import { extract, FPS, NB, resample, SR, whiten, type Features } from './features.ts';
-import { smoothCurve, trackBeats } from './tempo.ts';
-import { GRID, MAP_VERSION, type Section, type SectionKind, type SongMap, type Style } from './types.ts';
+import { countBy, smoothCurve, trackBeats } from './tempo.ts';
+import { GRID, MAP_VERSION, type Section, type SectionKind, type SongMap, type SongNotes, type Style } from './types.ts';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
@@ -106,6 +106,7 @@ export interface AnalyzeInput {
 export async function analyzeSong(
   inp: AnalyzeInput,
   progress: (p: number, step: string) => void | Promise<void> = () => {},
+  notes: SongNotes = {},
 ): Promise<SongMap> {
   await progress(0.02, 'Listening');
   const { left, right } = inp;
@@ -126,11 +127,12 @@ export async function analyzeSong(
   const onLow = whiten(f.onLow);
   const onMid = whiten(f.onMid);
   const onHigh = whiten(f.onHigh);
-  const beat = trackBeats(on, onLow, onMid, onHigh, duration);
+  const counted = notes.tempo ? countBy(notes.tempo, on, onLow, duration) : null;
+  const beat = counted ?? trackBeats(on, onLow, onMid, onHigh, duration);
   const beats = beat.times;
 
   await progress(0.82, 'Counting bars');
-  const { meter, phase } = findBars(f, beats, on, onLow, onMid, onHigh);
+  const { meter, phase } = counted ? { meter: 4, phase: counted.phase } : findBars(f, beats, on, onLow, onMid, onHigh);
   const barsList: number[] = [];
   for (let i = phase; i < beats.length; i += meter) barsList.push(beats[i]);
   if (!barsList.length) barsList.push(0);
@@ -220,7 +222,13 @@ export async function analyzeSong(
   const barE = new Float32Array(nBars);
   for (let i = 0; i < nBars; i++) barE[i] = loudN[i] * 0.32 + lowN[i] * 0.23 + midN[i] * 0.18 + busyN[i] * 0.12 + highN[i] * 0.15;
 
-  const bounds = segment(feat, D, nBars, barE, lowN);
+  const nearestBar = (t: number) => {
+    let i = 0;
+    while (i + 1 < nBars && Math.abs(barsList[i + 1] - t) < Math.abs(barsList[i] - t)) i++;
+    return i;
+  };
+  const hand = notes.parts?.map(([t, kind, energy], i) => ({ bar: i ? nearestBar(t) : 0, kind, energy }));
+  const bounds = hand ? [...hand.map((p) => p.bar), nBars] : segment(feat, D, nBars, barE, lowN);
   // How regular is the kick on every beat?
   let hits = 0;
   let strongBeats = 0;
@@ -237,8 +245,10 @@ export async function analyzeSong(
   const four = strongBeats ? hits / strongBeats : 0;
 
   const { key, minor } = findKey(f);
-  const style = findStyle(f, beat.bpm, beat.confidence, beat.steady, four, raw, on, duration);
-  const { sections, drops } = label(bounds, { feat, D, nBars, barE, lowN, busyN, brightN, highN, loudN }, barsList, barEnd, duration, style);
+  const style = notes.style ?? findStyle(f, beat.bpm, beat.confidence, beat.steady, four, raw, on, duration);
+  const heard = label(bounds, { feat, D, nBars, barE, lowN, busyN, brightN, highN, loudN }, barsList, barEnd, duration, style, hand);
+  const { sections } = heard;
+  const drops = notes.drops ? notes.drops.map((t) => barsList[nearestBar(t)]) : heard.drops;
 
   await progress(0.95, 'Marking the big moments');
   const stops = findStops(f, duration, beat.bpm, drops);
@@ -276,6 +286,9 @@ export async function analyzeSong(
   const energy = smoothCurve(en, 3);
 
   const grid = new Uint8Array(beats.length * GRID * 3);
+  const late = new Int8Array(beats.length * GRID);
+  const every = new Float32Array(f.n);
+  for (let i = 0; i < f.n; i++) every[i] = onLow[i] + onMid[i] + onHigh[i];
   for (let b = 0; b < beats.length; b++) {
     const T = b + 1 < beats.length ? beats[b + 1] - beats[b] : 60 / beat.bpm;
     // Frames that belong to one step. The onset of a frame is heard a moment after its start.
@@ -287,6 +300,20 @@ export async function analyzeSong(
         let top = 0;
         for (let k = Math.max(0, Math.round(c - half)); k <= c + half && k < o.length; k++) top = Math.max(top, o[k]);
         grid[(b * GRID + s) * 3 + q] = Math.round(255 * clamp01(top / 6));
+      }
+      // Where exactly does the hit fall? The strongest one close by, with a liking for the near ones.
+      const reach = Math.min(0.05, (T / GRID) * 0.95) * FPS;
+      let at = -1;
+      let v = 1.6;
+      for (let k = Math.max(1, Math.ceil(c - reach)); k <= c + reach && k < f.n - 1; k++) {
+        if (every[k] < every[k - 1] || every[k] <= every[k + 1]) continue;
+        const w = every[k] * (1 - (0.4 * Math.abs(k - c)) / reach);
+        if (w > v) [v, at] = [w, k];
+      }
+      if (at > 0) {
+        const [l, m2, r] = [every[at - 1], every[at], every[at + 1]];
+        const peak = at + (0.5 * (l - r)) / (l - 2 * m2 + r - 1e-9);
+        late[b * GRID + s] = Math.round(Math.max(-50, Math.min(50, ((peak - c) / FPS) * 1000)));
       }
     }
   }
@@ -312,7 +339,7 @@ export async function analyzeSong(
 
   const meanBright = percentile(f.centroid, 0.5);
   const drive = clamp01(0.45 * clamp01(percentile(raw.busy, 0.7) / 11) + 0.3 * beat.confidence + 0.25 * clamp01((percentile(raw.loud, 0.7) + 30) / 20));
-  const mood = clamp01((minor ? 0.32 : 0.66) + (beat.bpm - 115) / 320 + (meanBright - 2300) / 9000);
+  const mood = notes.mood ?? clamp01((minor ? 0.32 : 0.66) + (beat.bpm - 115) / 320 + (meanBright - 2300) / 9000);
   const toT = (a: number[]) => Float32Array.from(a, (i) => Math.max(0, i / FPS + 0.0085));
 
   await progress(1, 'Ready');
@@ -347,13 +374,16 @@ export async function analyzeSong(
     spec,
     energy,
     grid,
+    late,
+    ...(notes.rests && { rests: notes.rests }),
+    ...(notes.marks && { marks: Object.fromEntries(Object.entries(notes.marks).map(([k, t]) => [k, barsList[nearestBar(t)]])) }),
     wave,
     waveLow,
   };
 }
 
 /** Three or four beats to the bar, and which beat is the "one". */
-function findBars(f: Features, beats: Float32Array, on: Float32Array, onLow: Float32Array, onMid: Float32Array, onHigh: Float32Array) {
+export function findBars(f: Features, beats: Float32Array, on: Float32Array, onLow: Float32Array, onMid: Float32Array, onHigh: Float32Array) {
   const n = beats.length;
   if (n < 12) return { meter: 4, phase: 0 };
   const peakAt = (o: Float32Array, t: number) => {
@@ -560,7 +590,7 @@ interface BarData {
   loudN: Float32Array;
 }
 
-function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number) => number, duration: number, style: Style) {
+function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number) => number, duration: number, style: Style, hand?: { kind: SectionKind; energy?: number }[]) {
   const avg = (v: Float32Array, a: number, b: number) => {
     let s = 0;
     for (let i = a; i < b; i++) s += v[i];
@@ -570,7 +600,7 @@ function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number)
     const m = Math.max(1, Math.floor((b - a) / 3));
     return avg(v, b - m, b) - avg(v, a, a + m);
   };
-  type Seg = { a: number; b: number; kind: SectionKind | null; e: number; low: number };
+  type Seg = { a: number; b: number; kind: SectionKind | null; e: number; low: number; told?: number };
   const mk = (a: number, b: number): Seg => ({ a, b, kind: null, e: avg(d.barE, a, b), low: avg(d.lowN, a, b) });
   let segs: Seg[] = [];
   for (let i = 0; i + 1 < bounds.length; i++) if (bounds[i + 1] > bounds[i]) segs.push(mk(bounds[i], bounds[i + 1]));
@@ -602,6 +632,8 @@ function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number)
     if (high(p) && power < 0.2) s.kind = p.kind ?? s.kind;
     else dropBars.push({ bar: s.a, power });
   }
+
+  if (hand) segs.forEach((s, i) => ([s.kind, s.told] = [hand[i].kind, hand[i].energy]));
 
   // Tension before each peak: rising noise and brightness, or the bass pulled away.
   for (const { bar } of dropBars) {
@@ -685,7 +717,7 @@ function label(bounds: number[], d: BarData, bars: number[], barEnd: (i: number)
       end: s.b >= d.nBars ? duration : barEnd(s.b - 1),
       bar: s.a,
       bars: s.b - s.a,
-      energy: rel(s.e),
+      energy: s.told ?? rel(s.e),
       bass: s.low,
       busy: avg(d.busyN, s.a, s.b),
       bright: avg(d.brightN, s.a, s.b),

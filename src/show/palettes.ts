@@ -1,5 +1,5 @@
-import { hex, Rng, type RGB } from '../core/math';
-import type { Palette } from './types';
+import { clamp, hex, Rng, type RGB } from '../core/math';
+import type { Palette, Tint } from './types';
 
 const P = (name: string, a: string, b: string, c: string, w: string, warm: number, bright: number): Palette => ({
   name,
@@ -42,6 +42,13 @@ export const PALETTES: Palette[] = [
 ];
 
 export const byName = (n: string) => PALETTES.find((p) => p.name === n)!;
+/** A palette by its name, or made of three colours somebody has picked for a song. */
+export function tint(t: Tint, name: string): Palette {
+  if (typeof t === 'string') return byName(t) ?? PALETTES[0];
+  const [r, , b] = hex(t[0]);
+  const warm = clamp(0.5 + (r - b) * 0.6, 0, 1);
+  return P(name, t[0], t[1], t[2], warm > 0.55 ? WARM : COOL, warm, 0.7);
+}
 
 export interface PaletteSet {
   calm: Palette;

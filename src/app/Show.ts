@@ -2,16 +2,17 @@ import * as THREE from 'three';
 import { Engine, LEARN_LIMIT, type Player } from '../audio/engine';
 import { canStudyAhead, learn, study } from '../audio/learn';
 import { LiveEar } from '../audio/live';
+import { read } from '../audio/sheet';
 import type { SongMap } from '../audio/analysis/types';
 import { Director, type CamMode } from '../camera/Director';
 import { clamp, Rng } from '../core/math';
-import { Library, type Playlist, type Track } from '../library/library';
+import { FIRST_LIST, Library, type Playlist, type Track } from '../library/library';
 import { designShow } from '../show/designer';
 import { LiveShow } from '../show/live';
 import { PALETTES } from '../show/palettes';
 import type { Overrides, Touch } from '../show/runner';
 import { quietSignals, SongReader, type Signals } from '../show/signals';
-import type { FxKind, ShowPlan } from '../show/types';
+import type { FxKind, ShowNotes, ShowPlan } from '../show/types';
 import type { Site } from '../venue/site';
 import { World } from '../World';
 import { Audience } from './audience';
@@ -29,6 +30,8 @@ export interface Ready {
   blob: Blob | null;
   map: SongMap | null;
   plan: ShowPlan | null;
+  /** Wishes for the show that came with the song. */
+  notes: ShowNotes | null;
   art: THREE.Texture | null;
 }
 /** Somebody plays this song by hand, instead of the show running by itself. */
@@ -77,7 +80,7 @@ export class Show {
   plan: ShowPlan | null = null;
   learning: Learning | null = null;
   /** The list the current song is playing from. */
-  listId = 'house';
+  listId = FIRST_LIST;
   /** The latest frame's view of the music, for the interface. */
   sig: Signals = quietSignals();
   ear: LiveEar | null = null;
@@ -133,7 +136,7 @@ export class Show {
     await this.library.open();
     const kept = await this.library.store.get<Partial<Settings>>('prefs', 'settings');
     if (kept) this.settings = { ...DEFAULTS, ...kept };
-    if (!this.library.list(this.settings.list)) this.settings.list = 'house';
+    if (!this.library.list(this.settings.list)) this.settings.list = FIRST_LIST;
     this.listId = this.settings.list;
     for (const k of Object.keys(this.settings) as (keyof Settings)[]) this.apply(k);
     const list = this.library.list(this.listId)!;
@@ -206,7 +209,7 @@ export class Show {
   private follow() {
     const list = this.library.list(this.listId);
     if (!list) {
-      this.listId = 'house';
+      this.listId = FIRST_LIST;
       this.line(this.track?.id);
       return;
     }
@@ -254,27 +257,38 @@ export class Show {
       }
     };
     say(0.01, 'Listening');
-    const blob = await this.library.audio(t, (s) => say(0.01 + s * 0.1, 'Listening'));
-    let art: THREE.Texture | null = null;
-    if (t.art) {
-      try {
-        art = await new THREE.TextureLoader().loadAsync(this.library.cover(t));
-        art.colorSpace = THREE.SRGBColorSpace;
-      } catch {
-        // The show goes on without the cover.
+    const [blob, sheet, art] = await Promise.all([this.library.audio(t, (s) => say(0.01 + s * 0.1, 'Listening')), this.library.sheet(t), this.artOf(t)]);
+    const notes = sheet?.show ?? null;
+    if (t.duration > LEARN_LIMIT || blob.size > 260e6) return { track: t, buffer: null, blob, map: null, plan: null, notes, art };
+    const buffer = await this.engine.decode(blob);
+    if (buffer.duration > LEARN_LIMIT) return { track: t, buffer: null, blob, map: null, plan: null, notes, art };
+    let map = sheet && read(sheet, { left: buffer.getChannelData(0), right: buffer.numberOfChannels > 1 ? buffer.getChannelData(1) : null, sampleRate: buffer.sampleRate });
+    if (map) {
+      if (t.learned?.version !== map.version) await this.library.know(t, map);
+    } else {
+      map = await this.library.map(t);
+      if (!map) {
+        map = await learn(buffer, (p, step) => say(0.12 + p * 0.83, step));
+        await this.library.keepMap(t, map);
       }
     }
-    if (t.duration > LEARN_LIMIT || blob.size > 260e6) return { track: t, buffer: null, blob, map: null, plan: null, art };
-    const buffer = await this.engine.decode(blob);
-    if (buffer.duration > LEARN_LIMIT) return { track: t, buffer: null, blob, map: null, plan: null, art };
-    let map = await this.library.map(t);
-    if (!map) {
-      map = await learn(buffer, (p, step) => say(0.12 + p * 0.83, step));
-      await this.library.keepMap(t, map);
-    }
     say(0.97, 'Designing the show');
-    const plan = designShow(map, { seed: t.seed, art: t.colours ?? null });
-    return { track: t, buffer, blob: null, map, plan, art };
+    const plan = designShow(map, { seed: t.seed, art: t.colours ?? null, notes });
+    return { track: t, buffer, blob: null, map, plan, notes, art };
+  }
+  /** The cover, for the big screens. */
+  private async artOf(t: Track): Promise<THREE.Texture | null> {
+    try {
+      const pic = await this.library.picture(t);
+      if (!pic) return null;
+      const url = URL.createObjectURL(pic);
+      const art = await new THREE.TextureLoader().loadAsync(url).finally(() => URL.revokeObjectURL(url));
+      art.colorSpace = THREE.SRGBColorSpace;
+      return art;
+    } catch {
+      // The show goes on without the cover.
+      return null;
+    }
   }
 
   /** Move everything to another venue, with a share of its places taken. */
@@ -308,7 +322,7 @@ export class Show {
       this.studying = this.homework.length;
       this.onChange();
       const t = this.library.tracks.get(this.homework.shift()!);
-      if (!t || t.learned || this.ready.has(t.id) || t.duration > LEARN_LIMIT) continue;
+      if (!t || t.learned || t.sheet || this.ready.has(t.id) || t.duration > LEARN_LIMIT) continue;
       try {
         const b = await this.engine.decode(await this.library.audio(t));
         if (b.duration < LEARN_LIMIT) await this.library.keepMap(t, await learn(b, () => {}, true));
@@ -599,9 +613,10 @@ export class Show {
     t.seed = (t.seed * 7 + 101) % 99991;
     await this.library.saveTrack(t);
     if (t.id === this.track?.id && this.map) {
-      this.plan = designShow(this.map, { seed: t.seed, art: t.colours ?? null });
-      const { runner, fx, screens, renderer } = this.world;
       const old = await this.ready.get(t.id)?.catch(() => null);
+      if (!this.map) return;
+      this.plan = designShow(this.map, { seed: t.seed, art: t.colours ?? null, notes: old?.notes });
+      const { runner, fx, screens, renderer } = this.world;
       if (old) old.plan = this.plan;
       void screens.prepare(renderer, this.plan);
       runner.setPlan(this.plan, this.map.downbeat);

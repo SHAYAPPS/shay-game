@@ -65,10 +65,17 @@ export interface SongMap {
   spec: Uint8Array;
   /** Slow energy curve at 10 values per second, 0..1. */
   energy: Float32Array;
+  /**
+   * How strongly something starts at every twelfth of a beat (so sixteenths and triplets both fit),
+   * as low, middle and high, 0..255. This is what the notes of the game are made from.
+   */
+  grid: Uint8Array;
   /** Waveform for the timeline: peak and low-band share per column. */
   wave: Uint8Array;
   waveLow: Uint8Array;
 }
 
-export const MAP_VERSION = 7;
+/** Steps per beat in `grid`. */
+export const GRID = 12;
+export const MAP_VERSION = 8;
 export const KEY_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];

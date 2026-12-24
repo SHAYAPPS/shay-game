@@ -1,6 +1,6 @@
 import { extract, FPS, NB, resample, SR, whiten, type Features } from './features.ts';
 import { smoothCurve, trackBeats } from './tempo.ts';
-import { MAP_VERSION, type Section, type SectionKind, type SongMap, type Style } from './types.ts';
+import { GRID, MAP_VERSION, type Section, type SectionKind, type SongMap, type Style } from './types.ts';
 
 const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
@@ -275,6 +275,22 @@ export async function analyzeSong(
   }
   const energy = smoothCurve(en, 3);
 
+  const grid = new Uint8Array(beats.length * GRID * 3);
+  for (let b = 0; b < beats.length; b++) {
+    const T = b + 1 < beats.length ? beats[b + 1] - beats[b] : 60 / beat.bpm;
+    // Frames that belong to one step. The onset of a frame is heard a moment after its start.
+    const half = Math.max(1, ((T / GRID) * FPS) / 2);
+    for (let s = 0; s < GRID; s++) {
+      const c = (beats[b] + (T * s) / GRID - 0.0085) * FPS;
+      for (let q = 0; q < 3; q++) {
+        const o = q === 0 ? onLow : q === 1 ? onMid : onHigh;
+        let top = 0;
+        for (let k = Math.max(0, Math.round(c - half)); k <= c + half && k < o.length; k++) top = Math.max(top, o[k]);
+        grid[(b * GRID + s) * 3 + q] = Math.round(255 * clamp01(top / 6));
+      }
+    }
+  }
+
   const cols = 1400;
   const wave = new Uint8Array(cols);
   const waveLow = new Uint8Array(cols);
@@ -330,6 +346,7 @@ export async function analyzeSong(
     high: curve(f.high, 0.985, 0.8),
     spec,
     energy,
+    grid,
     wave,
     waveLow,
   };

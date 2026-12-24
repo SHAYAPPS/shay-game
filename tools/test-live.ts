@@ -1,6 +1,6 @@
 /**
  * Plays songs into the live beat follower, frame by frame, and compares it with the full analysis.
- *   node --experimental-transform-types tools/test-live.ts song.mp3 ...   (needs ffmpeg)
+ *   node tools/test-live.ts song.mp3 ...   (needs ffmpeg)
  */
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';

@@ -38,7 +38,9 @@ class Ring {
   readonly d: Float32Array;
   i = 0;
   n = 0;
-  constructor(readonly size: number) {
+  readonly size: number;
+  constructor(size: number) {
+    this.size = size;
     this.d = new Float32Array(size);
   }
   push(v: number) {
@@ -63,7 +65,14 @@ class Hits {
   env = 0;
   private last = 1e9;
   private top = 0;
-  constructor(private readonly k: number, private readonly gap: number, private readonly tau: number) {}
+  private readonly k: number;
+  private readonly gap: number;
+  private readonly tau: number;
+  constructor(k: number, gap: number, tau: number) {
+    this.k = k;
+    this.gap = gap;
+    this.tau = tau;
+  }
   /** Looks one step back, so a hit is only called at its peak. */
   step(r: Ring, dt: number) {
     this.last += dt;
@@ -153,7 +162,11 @@ export class LiveEar {
   private want: Moment = 'quiet';
   private wantFor = 0;
 
-  constructor(private readonly tap: Tap, private readonly sampleRate: number) {
+  private readonly tap: Tap;
+  private readonly sampleRate: number;
+  constructor(tap: Tap, sampleRate: number) {
+    this.tap = tap;
+    this.sampleRate = sampleRate;
     this.buf = new Float32Array(tap.fftSize);
     const sr = sampleRate / 2;
     this.fps = sr / HOP;

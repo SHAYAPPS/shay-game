@@ -106,3 +106,42 @@ export const fixture = {
     return f;
   },
 };
+
+/** Helpers for playing the tour. */
+export function onTour({ app, until }) {
+  const view = (v, what = `on to ${v}`) => until(what, (q) => window.tour.view === q && !document.querySelector('.veil.down'), v);
+  const state = () => app(() => {
+    const { fans, money, gear, gigs, songs, artist, home, done } = window.tour.s;
+    return { fans, money, gear, artist, home, done, shows: Object.keys(gigs), songs: Object.keys(songs) };
+  });
+  /** The show has begun and notes are rolling. */
+  const plays = (what) => until(what, () => window.tour.view === 'play' && window.headliner.phase === 'playing', null, 60000);
+  /** Somebody with good hands: key presses at the moment each note is heard. `keys` says which one plays which lane. */
+  const hands = (keys = ['KeyF', 'KeyJ', 'KeyK', 'KeyD']) => app((keys) => {
+    const seen = new WeakSet();
+    const send = (type, code) => window.dispatchEvent(new KeyboardEvent(type, { code, key: code === 'Space' ? ' ' : code.slice(3).toLowerCase(), bubbles: true, cancelable: true }));
+    window.idle = false;
+    setInterval(() => {
+      const p = window.tour.perf;
+      if (!p || window.idle || window.headliner.phase !== 'playing') return;
+      const now = p.at(performance.now());
+      for (const n of p.chart.notes) {
+        if (n.t > now + 0.004) break;
+        if (n.t < now - 0.1 || seen.has(n)) continue;
+        seen.add(n);
+        const code = n.lane === 4 ? 'Space' : keys[n.lane];
+        send('keydown', code);
+        setTimeout(() => send('keyup', code), Math.max(40, (n.end - n.t) * 1000 + 15));
+      }
+    }, 3);
+  }, keys);
+  /** On to a later place in the song. What lies before it does not count as missed. */
+  const jump = (left) => app((left) => {
+    const s = window.headliner;
+    const { judge, end } = window.tour.perf;
+    const to = (end ?? s.end) - left;
+    judge.notes.forEach((n, i) => n.t < to + 0.3 && judge.state[i] === 0 && (judge.state[i] = 2));
+    s.deck.play(to);
+  }, left);
+  return { view, state, plays, hands, jump };
+}

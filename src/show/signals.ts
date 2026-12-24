@@ -50,7 +50,9 @@ export class SongReader {
   private is = 0;
   private ih = 0;
   private ib = 0;
-  constructor(readonly map: SongMap) {
+  readonly map: SongMap;
+  constructor(map: SongMap) {
+    this.map = map;
     this.out.meter = map.meter;
     this.out.spb = 60 / map.bpm;
   }

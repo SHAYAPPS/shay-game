@@ -681,11 +681,16 @@ export class Tour {
   // ------------------------------------------------------------------ hands
   private key(e: KeyboardEvent, down: boolean) {
     if (!this.on) return;
+    // The key that opened the menu may still be down: it must not close it again.
+    if (this.pauseBox && down && e.repeat && e.code === 'Escape') e.preventDefault();
     if (this.pauseBox || (e.target as HTMLElement).closest?.('dialog, .menu, input, select')) return;
     if (this.view === 'play') {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (this.hud.key(e, down)) e.preventDefault();
-      else if (down && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) this.pause();
+      else if (down && !e.repeat && (e.code === 'Escape' || e.code === 'KeyP')) {
+        e.preventDefault();
+        this.pause();
+      }
       return;
     }
     if (down && e.code === 'Escape' && this.view === 'truck') this.dates();

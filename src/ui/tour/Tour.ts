@@ -8,8 +8,9 @@ import { cutFor, DESK, type Lane, type Level } from '../../game/chart';
 import { boost, lanesOf, SHOP, type Gear } from '../../game/gear';
 import { Performance } from '../../game/performance';
 import {
-  buy, canBuy, cityOf, FINAL, flows, GIGS, isOpen, newTour, nextGig, readTour, settle, suggest, turnout, WISHES, type Facts, type Gig, type TourState,
+  buy, canBuy, cityOf, FINAL, flows, further, GIGS, isOpen, newTour, nextGig, readTour, settle, suggest, turnout, WISHES, type Facts, type Gig, type TourState,
 } from '../../game/tour';
+import { Kept } from '../../library/kept';
 import { isBuiltIn, type Incoming, type Track } from '../../library/library';
 import { FULL_KIT, type GearId, type Kit } from '../../venue/site';
 import { venue } from '../../venue/sites';
@@ -63,6 +64,11 @@ export class Tour {
   /** One song by hand, outside the tour. */
   private single = false;
   private pauseBox: HTMLDialogElement | null = null;
+  private readonly kept = new Kept('tour', (x, first) => this.found(readTour(x), first));
+  /** A tour from another device that came in during a show. */
+  private other: TourState | null = null;
+  /** There is a tour to go on with after all. */
+  onFound: (() => void) | null = null;
 
   constructor(private readonly show: Show, private readonly ui: Interface, private readonly curtain: Curtain) {
     this.hud = new Hud(show);
@@ -89,9 +95,39 @@ export class Tour {
   }
   async open() {
     this.s = readTour(await this.show.library.store.get('prefs', 'tour'));
+    void this.kept.open();
   }
   private save() {
-    if (this.s) void this.show.library.store.put('prefs', 'tour', structuredClone(this.s));
+    if (!this.s) return;
+    this.s.saved = Date.now();
+    this.keep();
+    this.kept.keep(this.s);
+  }
+  private keep() {
+    void this.show.library.store.put('prefs', 'tour', structuredClone(this.s));
+  }
+  /** What another device left, or this browser before it forgot. */
+  private found(other: TourState | null, first: boolean) {
+    const best = further(this.s, other);
+    if (!best) return;
+    if (best === this.s) {
+      if (first && other?.saved !== best.saved) this.kept.keep(best);
+    } else if (['off', 'new', 'dates', 'truck'].includes(this.view)) this.goOn(best);
+    else this.other = best;
+  }
+  private goOn(s: TourState) {
+    this.s = s;
+    this.other = null;
+    this.keep();
+    this.onFound?.();
+    if (this.view === 'off') return;
+    this.pick(this.upNext());
+    this.dates();
+    this.ui.toast('Here is your tour, just as you left it.');
+  }
+  private upNext(): Gig {
+    const s = this.s!;
+    return nextGig(s) ?? [...GIGS].reverse().find((g) => isOpen(s, g))!;
   }
 
   // ------------------------------------------------------------------ coming and going
@@ -99,8 +135,16 @@ export class Tour {
     if (this.on) return;
     this.view = 'busy';
     this.takeOver();
+    if (!this.s) {
+      // It may still be on its way from another device.
+      const note = window.setTimeout(() => this.put('busy', h('section', { class: 'doors' }, h('p', { class: 'step', role: 'status' }, 'Looking for your tour…'))), 350);
+      await Promise.race([this.kept.answered, wait(6000)]);
+      clearTimeout(note);
+      if (this.view !== 'busy') return;
+      if (this.other) return this.goOn(this.other);
+    }
     if (this.s) {
-      this.pick(nextGig(this.s) ?? [...GIGS].reverse().find((g) => isOpen(this.s!, g))!);
+      this.pick(this.upNext());
       this.dates();
     } else this.fresh();
   }
@@ -242,6 +286,7 @@ export class Tour {
   }
 
   private dates(sheet = this.el.classList.contains('sheet-up')) {
+    if (this.other && further(this.s, this.other) === this.other) return this.goOn(this.other);
     const s = this.s!;
     const { show } = this;
     show.world.dark = false;

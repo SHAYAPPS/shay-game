@@ -109,6 +109,8 @@ export interface TourState {
   seen: string[];
   /** The stadium has been filled and played. */
   done: boolean;
+  /** Time of the last change. */
+  saved?: number;
 }
 export const START_FANS = 40;
 export const newTour = (artist: string, home: string, level: Level, now: number): TourState => ({
@@ -239,6 +241,18 @@ export function suggest(s: TourState, g: Gig, songs: Candidate[]): string[] {
   };
   if (songs.length) walk([], 0);
   return best.map((i) => songs[i].id);
+}
+
+/** Evenings played so far. */
+export const evenings = (s: TourState) => Object.values(s.gigs).reduce((q, g) => q + g.plays, 0);
+/** Two copies of a tour, from two devices: which one goes on? */
+export function further(a: TourState | null, b: TourState | null): TourState | null {
+  if (!a || !b) return a ?? b;
+  const x = evenings(a);
+  const y = evenings(b);
+  // The same tour: the one that got further. Different ones: never one without a single show over one that has been on the road.
+  if (a.since === b.since ? x !== y : !x !== !y) return x > y ? a : b;
+  return (b.saved ?? 0) > (a.saved ?? 0) ? b : a;
 }
 
 /** A saved tour from an older or damaged file is better started anew than half read. */

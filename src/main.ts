@@ -74,10 +74,11 @@ async function boot() {
   const fonts = ['900 80px "Sofia Sans Extra Condensed Variable"', '800 40px "Sofia Sans Extra Condensed Variable"', '600 16px "Sofia Sans Variable"'];
   await Promise.all([s.open(), Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 3000))])]);
   await tour.open();
-  if (tour.begun) {
+  tour.onFound = () => {
     words.set(bTour, 'Continue the tour');
-    if (!wanted) bTour.textContent = 'Continue the tour';
-  }
+    if (bTour.getAttribute('aria-busy') !== 'true') bTour.textContent = 'Continue the tour';
+  };
+  if (tour.begun) tour.onFound();
   if (s.settings.venue !== 'stadium') await freeShow(s, curtain);
   soft.checked = s.settings.safe;
   soft.onchange = () => s.set('safe', soft.checked);

@@ -101,7 +101,7 @@ if (await page.evaluate(() => typeof MediaRecorder !== 'undefined')) {
   const d = await saved;
   const { statSync } = await import('node:fs');
   const size = statSync(await d.path()).size;
-  ok('the show can be filmed and saved', /^Headliner Afterglow\.(webm|mp4)$/.test(d.suggestedFilename()) && size > 5000, `${d.suggestedFilename()}, ${size} bytes`);
+  ok('the show can be filmed and saved', d.suggestedFilename().replace(/\.(webm|mp4)$/, '') === `Headliner ${await app(() => window.headliner.track.title)}` && size > 5000, `${d.suggestedFilename()}, ${size} bytes`);
   await app(() => (window.drawing(false), window.headliner.set('quality', 'medium')));
 }
 

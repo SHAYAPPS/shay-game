@@ -28,9 +28,10 @@ export function ok(what, pass, extra = '') {
 export const same = (what, got, want) => ok(what, JSON.stringify(got) === JSON.stringify(want), JSON.stringify(got) === JSON.stringify(want) ? '' : `got ${JSON.stringify(got)}, wanted ${JSON.stringify(want)}`);
 
 /** Open the page. The picture is frozen after the first frame unless `draw` is set: only the logic is being tested. */
-export async function open({ w = 1280, h = 800, touch = false, draw = false, args = [], context = {} } = {}) {
+export async function open({ w = 1280, h = 800, touch = false, draw = false, args = [], context = {}, before = async () => {} } = {}) {
   const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=user-gesture-required', ...args] });
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: touch, isMobile: touch, acceptDownloads: true, ...context });
+  await before(ctx);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));

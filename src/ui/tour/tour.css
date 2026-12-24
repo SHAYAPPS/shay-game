@@ -301,6 +301,8 @@ kbd { font-family: var(--text); }
 }
 /* A phone on its side: everything a size smaller, nothing below the edge. */
 @media (max-height: 640px) and (min-width: 621px) {
+  .tonight { padding-top: calc(72px + env(safe-area-inset-top)); }
+  .tonight .levels + .how { display: none; }
   .doors { padding-top: 60px; padding-bottom: 20px; }
   .doors h2 { font-size: 54px; }
   .song-card { padding-top: 60px; padding-bottom: 18px; }

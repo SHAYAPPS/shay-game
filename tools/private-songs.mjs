@@ -18,6 +18,8 @@ export const privateSongs = () => {
       out = c.command === 'build' ? c.build.outDir : '';
       if (songs.length && basename(out) === 'dist') throw new Error('dist is the public version: build private songs with --outDir dist-private');
     },
+    /** A private copy can have a picture of its own, for the place where it is listed. */
+    transformIndexHtml: (html) => (songs.length && out && existsSync(join(HOME, 'thumb.jpg')) ? html.replace('</title>', '</title>\n<link rel="artifact-thumbnail" href="thumb.jpg">') : html),
     configureServer(server) {
       if (!songs.length) return;
       server.middlewares.use((req, res, next) => {
@@ -31,6 +33,7 @@ export const privateSongs = () => {
     closeBundle() {
       if (!songs.length || !out) return;
       mkdirSync(join(out, 'music'), { recursive: true });
+      if (existsSync(join(HOME, 'thumb.jpg'))) copyFileSync(join(HOME, 'thumb.jpg'), join(out, 'thumb.jpg'));
       for (const f of readdirSync(join(HOME, 'music'))) copyFileSync(join(HOME, 'music', f), join(out, 'music', f));
     },
   };

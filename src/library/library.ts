@@ -1,21 +1,12 @@
 import { MAP_VERSION, type SongMap } from '../audio/analysis/types';
-import type { Sheet } from '../audio/sheet';
+import { inShort, type Learned, type Sheet } from '../audio/sheet';
 import { hashString } from '../core/math';
 import { tint } from '../show/palettes';
 import type { Palette, Tint } from '../show/types';
 import { coverColours, drawCover, shrink } from './art';
 import { Store } from './store';
-import { fromName, readTags } from './tags';
+import { names, readTags } from './tags';
 
-export interface Learned {
-  version: number;
-  bpm: number;
-  key: number;
-  minor: boolean;
-  style: string;
-  drops: number;
-  steady: boolean;
-}
 export interface Track {
   id: string;
   title: string;
@@ -36,6 +27,8 @@ export interface Track {
   hint?: Pick<Learned, 'bpm' | 'drops' | 'style'>;
   /** A crowd sings along to this one, whatever its style. */
   sing?: boolean;
+  /** Dates of the tour it goes especially well with, and its place in that evening's set. */
+  dates?: Record<string, number>;
   /** Which version of the show it gets. */
   seed: number;
 }
@@ -77,7 +70,7 @@ const HOUSE: Playlist = { id: 'house', name: 'House band', tracks: DEMOS.map((t)
 /** Lists that come with the page. */
 const FIXED: Playlist[] = [...(PACK.length ? [{ id: 'pack', name: 'Your songs', tracks: PACK.map((t) => t.id), fixed: true }] : []), HOUSE];
 export const FIRST_LIST = FIXED[0].id;
-const isBuiltIn = (id: string) => /^(demo|pack)-/.test(id);
+export const isBuiltIn = (id: string) => /^(demo|pack)-/.test(id);
 export const MY_SONGS = 'mine';
 
 const AUDIO = /\.(mp3|m4a|m4b|aac|mp4|flac|wav|wave|ogg|oga|opus|weba|webm|aif|aiff|caf|mov)$/i;
@@ -142,7 +135,7 @@ export class Library {
     for (const t of await this.store.all<Track>('tracks')) {
       const own = this.tracks.get(t.id);
       // Songs that come with the page keep their built-in details, plus what was learned.
-      if (own) Object.assign(own, { learned: t.learned ?? own.learned, seed: t.seed });
+      if (own) Object.assign(own, { learned: own.learned ?? t.learned, seed: t.seed });
       else if (!isBuiltIn(t.id)) this.tracks.set(t.id, t);
     }
     const lists = await this.store.get<Playlist[]>('lists', 'all');
@@ -259,8 +252,7 @@ export class Library {
           let t = this.tracks.get(id);
           if (!t) {
             const [tags, seconds] = await Promise.all([readTags(file), measure(file)]);
-            const guess = fromName(file.name);
-            t = { id, title: tags.title ?? guess.title, artist: tags.artist ?? (tags.title ? '' : guess.artist), album: tags.album ?? '', duration: seconds, file: file.name, seed: hashString(id) % 1000 };
+            t = { id, ...names(tags, file.name), duration: seconds, file: file.name, seed: hashString(id) % 1000 };
             const art = tags.art ?? folderArt.get(path.slice(0, path.length - file.name.length));
             if (art) {
               try {
@@ -381,7 +373,7 @@ export class Library {
   }
   /** Remember the main facts about a song. */
   async know(t: Track, m: SongMap) {
-    t.learned = { version: m.version, bpm: m.bpm, key: m.key, minor: m.minor, style: m.style, drops: m.drops.length, steady: m.steady };
+    t.learned = inShort(m);
     t.duration = m.duration;
     await this.saveTrack(t);
   }

@@ -49,6 +49,8 @@ export interface Tonight {
   /** The wish is granted by this song. */
   granted: Track | null;
   cover: (t: Track) => string;
+  /** Will the first one run into the second on the beat? */
+  blends: (a: Track, b: Track) => boolean;
   best: (t: Track) => number;
   swap: (i: number, from: HTMLElement) => void;
   level: (l: Level) => void;
@@ -65,7 +67,7 @@ export function tonight(s: TourState, g: Gig, o: Tonight): HTMLElement {
   const crowd = g === FINAL ? `All ${num(g.places)} places are sold.` : people >= g.places ? `Sold out: ${num(g.places)} people.` : `${num(people)} people are coming. There is room for ${num(g.places)}.`;
   return h(
     'section',
-    { class: 'tonight', 'aria-label': 'The show', tabindex: '-1' },
+    { class: `tonight${open && n > 2 ? ' long' : ''}`, 'aria-label': 'The show', tabindex: '-1' },
     h('button', { type: 'button', class: 'ic to-dates', 'aria-label': 'Back to the dates', onclick: o.back }, icon('back', 26)),
     h('p', { class: 'when' }, `${dateOf(s.since, g.day)}, ${g.venue}`),
     h('h2', { class: 'fit', dir: 'auto', style: fit(cityOf(s, g), 420, 124, 52) }, cityOf(s, g)),
@@ -77,8 +79,10 @@ export function tonight(s: TourState, g: Gig, o: Tonight): HTMLElement {
           h('ol', { class: 'set' }, o.songs.map((t, i) => {
             const r = starRow(15);
             r.set(o.best(t));
+            const next = o.songs[i + 1];
             return h('li', null, h('button', { type: 'button', id: `set-song-${i}`, 'aria-label': `${t.title}. Choose another song`, onclick: (e: Event) => o.swap(i, e.currentTarget as HTMLElement) },
-              h('img', { src: o.cover(t), alt: '', width: '48', height: '48' }), h('span', null, h('b', { dir: 'auto' }, t.title), h('i', { dir: 'auto' }, t.artist || 'Unknown artist')), o.best(t) ? r.el : null, h('em', null, 'Change')));
+              h('img', { src: o.cover(t), alt: '', width: '48', height: '48' }), h('span', null, h('b', { dir: 'auto' }, t.title), h('i', { dir: 'auto' }, t.artist || 'Unknown artist')), o.best(t) ? r.el : null, h('em', null, 'Change')),
+              next ? h('p', { class: 'join' }, o.blends(t, next) ? 'blends into' : 'cuts to') : null);
           })),
           h('div', { class: 'levels', role: 'radiogroup', 'aria-label': 'How hard' }, LEVELS.map(([l, name]) => h('button', { type: 'button', role: 'radio', id: `level-${l}`, 'aria-checked': String(s.level === l), onclick: () => o.level(l) }, name))),
           h('p', { class: 'how' }, LEVELS.find((q) => q[0] === s.level)![2]),

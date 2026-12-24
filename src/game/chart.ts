@@ -57,6 +57,8 @@ const BUSY: Record<SectionKind, number> = { intro: 0.66, verse: 0.94, build: 1, 
 const isPeak = (k: SectionKind) => k === 'drop' || k === 'chorus';
 
 export interface ChartOptions {
+  /** The song is joined here, in the middle of a mix: nothing to do before. */
+  start?: number;
   /** The song stops here, on one last big moment. */
   end?: number | null;
   level: Level;
@@ -114,8 +116,8 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
   const loudAt = (t: number) => map.loud[clamp(Math.round(t * map.fps), 0, map.loud.length - 1)] ?? 0;
   const stopped = (t: number) => map.stops.some(([a, b]) => t > a - 0.04 && t < b - 0.05) || !!map.rests?.some(([a, b]) => t > a && t < b);
   // Nothing before the ears and hands are ready.
-  let first = 2.4;
-  while (first < map.duration * 0.5 && loudAt(first) < 14) first += 0.1;
+  let first = opt.start ?? 2.4;
+  while (!opt.start && first < map.duration * 0.5 && loudAt(first) < 14) first += 0.1;
   let final = map.duration - 0.8;
   while (final > map.duration * 0.6 && loudAt(final) < 12) final -= 0.1;
 

@@ -9,6 +9,10 @@ export interface Choice {
   wish: boolean;
   /** Already in tonight's set. */
   used: boolean;
+  /** 0 when nobody has counted yet. */
+  bpm: number;
+  /** Songs before and after it in the set that it can run into, or out of, on the beat. */
+  blends: Track[];
 }
 /** A sheet with every song there is. Resolves to the chosen one. */
 export function pickSong(choices: () => Choice[], cover: (t: Track) => string, now: string, add: (f: Incoming[]) => Promise<void>): Promise<string | null> {
@@ -23,7 +27,7 @@ export function pickSong(choices: () => Choice[], cover: (t: Track) => string, n
         const t = c.track;
         return h('li', null, h('button', { type: 'button', class: 'pick-song', 'aria-current': t.id === now ? 'true' : null, disabled: c.used && t.id !== now, onclick: () => ((out = t.id), d.close()) },
           h('img', { src: cover(t), alt: '', width: '48', height: '48', loading: 'lazy' }),
-          h('span', null, h('b', { dir: 'auto' }, t.title), h('i', { dir: 'auto' }, [t.artist, c.used && t.id !== now ? 'already in your set' : ''].filter(Boolean).join(', '))),
+          h('span', null, h('b', { dir: 'auto' }, t.title), h('i', { dir: 'auto' }, [t.artist, c.bpm ? `${Math.round(c.bpm)} BPM` : '', c.used && t.id !== now ? 'already in your set' : c.blends.length ? `blends with “${c.blends[0].title}”` : ''].filter(Boolean).join(', '))),
           c.wish ? h('em', null, 'They hope for this') : null,
           c.stars ? r.el : h('span', { class: 'fresh' }, 'Not played yet')));
       }));

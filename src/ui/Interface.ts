@@ -614,9 +614,10 @@ export class Interface {
         note = show.upNext && show.upNext !== show.track ? `Next: ${show.upNext.title}` : '';
       }
     } else if (show.phase === 'between' || show.phase === 'loading') {
-      text = show.phase === 'between' ? 'Up next' : show.track?.learned ? 'Setting the stage' : 'Learning this song';
+      const known = !!(show.track?.learned || show.track?.sheet);
+      text = show.phase === 'between' ? 'Up next' : known ? 'Setting the stage' : 'Learning this song';
       const p = show.learning?.p ?? 0;
-      note = !show.track?.learned && p > 0.02 ? `${Math.round(100 * p)}%` : '';
+      note = !known && p > 0.02 ? `${Math.round(100 * p)}%` : '';
     } else if (show.ended && show.phase === 'idle' && !this.before) text = 'That was the last song';
     const key = `${text}|${note}|${hot}`;
     if (key === this.soonKey) return;
@@ -663,7 +664,7 @@ export class Interface {
     if (show.phase !== this.phase) {
       this.phase = show.phase;
       // Something to see or to decide: the controls come back by themselves.
-      if (show.phase === 'idle' || show.phase === 'paused' || (show.phase === 'loading' && !show.track?.learned)) this.wake();
+      if (show.phase === 'idle' || show.phase === 'paused' || (show.phase === 'loading' && !show.track?.learned && !show.track?.sheet)) this.wake();
     }
     const busy = this.guest || this.open || this.before || show.phase !== 'playing' || document.querySelector('.menu, dialog[open]');
     if (!busy && now > this.until + (this.inDock ? 3500 : 0)) this.hide();

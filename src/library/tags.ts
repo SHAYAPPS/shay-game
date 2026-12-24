@@ -275,12 +275,53 @@ export async function readTags(f: Blob): Promise<Tags> {
 }
 const strip = (t: Tags): Tags => Object.fromEntries(Object.entries(t).filter(([, v]) => v)) as Tags;
 
+/** What people add to the title of a video: nothing anybody wants to see on a big screen. */
+const NOISE = String.raw`official|oficial|offizielles|lyrics?|letra|audio|video|vídeo|clip|clipe|visuali[sz]er|music video|hd|hq|4k|8k|1080p|720p|full song|prod\.?|קליפ|הקליפ|מילים|רשמי`;
+const IN_BRACKETS = new RegExp(String.raw`\s*[([](?:[^)\]]*[\s.])?(?:${NOISE})(?:[\s.:][^)\]]*)?[)\]]`, 'gi');
+const AT_THE_END = new RegExp(String.raw`(?:[\s|,-]+(?:official|oficial|music|lyrics?|video|vídeo|audio|visuali[sz]er|clip|hd|hq|4k|with|\d{2,3} ?kbps))+$`, 'gi');
+/** Words after a dash that say which version it is, not who sings it. */
+const VERSION = /^(?:\d{4}\s+)?(?:(?:\S+\s+){0,3}(?:remaster(?:ed)?|remix|edit|mix|version|live|acoustic|mono|stereo|demo|instrumental|bonus track|single|intro|outro|reprise|cover)\b)/i;
+const DASH = /\s+[-–—]\s+/;
+const words = (s: string) => new Set(s.toLowerCase().normalize('NFKD').match(/[\p{L}\p{N}]{3,}/gu) ?? []);
+const share = (a: string, b: string) => {
+  const w = words(b);
+  return [...words(a)].some((q) => w.has(q));
+};
+const plain = (s: string) => {
+  const t = s.split(/\s+[|｜]\s+/)[0].replace(IN_BRACKETS, '').replace(AT_THE_END, '').replace(/\s+/g, ' ').trim();
+  return t || s.trim();
+};
+
 /** "03 - Some Artist - Some Song (Official Video).mp3" → artist and title. */
 export function fromName(name: string): { title: string; artist: string } {
-  let s = name.replace(/\.[a-z0-9]{2,5}$/i, '').replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
-  s = s.replace(/\s*[([](?:official|lyrics?|audio|hd|hq|4k|music video|video)[^)\]]*[)\]]/gi, '').trim();
+  let s = name.replace(/\.[a-z0-9]{2,5}$/i, '');
+  // Pages that turn videos into files put their address in front and the number of the video behind.
+  s = s.replace(/^(?:www\.)?[\w-]+\.(?:com|net|org|cc|io|me|to|app|is)[\s_-]+/i, '');
+  s = s.replace(/[\s_-]+([\w-]{11})$/, (m, id: string) => (/[a-z]/.test(id) && /[A-Z]/.test(id) && /\d|[A-Z]{3}/.test(id) ? '' : m));
+  s = s.replace(/_/g, ' ').replace(/\s+/g, ' ').trim();
+  s = plain(s);
   s = s.replace(/^\d{1,3}(?:\s*[.\-–)]\s*|\s+(?=\D))/, (m) => (s.length - m.length > 1 ? '' : m)).trim();
-  const p = s.split(/\s+[-–—]\s+/);
+  const p = s.split(DASH);
   if (p.length >= 2) return { artist: p[0].trim(), title: p.slice(1).join(' – ').trim() };
   return { title: s || name, artist: '' };
+}
+
+/** The names a song goes by, whether it comes from a record or from a video somebody has put online. */
+export function names(t: Tags, file: string): { title: string; artist: string; album: string } {
+  if (!t.title) {
+    const guess = fromName(file);
+    return { title: guess.title, artist: t.artist ?? guess.artist, album: t.album ?? '' };
+  }
+  const album = t.album && t.album !== t.title ? t.album : '';
+  const artist = (t.artist ?? '').replace(/\s+-\s+Topic$/i, '').replace(/(?<=\S)VEVO$/, '').trim();
+  const title = plain(t.title);
+  const p = title.split(DASH);
+  // On a record, "Song - Remastered" is a title. On a video, "Somebody - Song" is a name and a title, and the artist
+  // is whoever has put it online.
+  if (p.length < 2 || VERSION.test(p[p.length - 1])) return { title, artist, album };
+  const rest = p.slice(1).join(' – ').trim();
+  const [first, second] = [share(p[0], artist), share(rest, artist)];
+  if (second && !first) return { title: p[0].trim(), artist: rest, album };
+  if (first || !artist || !album) return { title: rest, artist: p[0].trim(), album };
+  return { title, artist, album };
 }

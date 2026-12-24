@@ -1,5 +1,22 @@
 import { MAP_VERSION, type SongMap } from './analysis/types.ts';
+import { ways } from './mix.ts';
 import type { ShowNotes } from '../show/types.ts';
+
+/** What a list of songs has to know about one of them. */
+export interface Learned {
+  version: number;
+  bpm: number;
+  key: number;
+  minor: boolean;
+  style: string;
+  drops: number;
+  steady: boolean;
+  /** Beats a minute where it can be joined and left in a mix; 0 where the beat is not steady enough. */
+  ways?: [number, number];
+}
+export const inShort = (m: SongMap): Learned => ({
+  version: m.version, bpm: m.bpm, key: m.key, minor: m.minor, style: m.style, drops: m.drops.length, steady: m.steady, ways: ways(m),
+});
 
 /**
  * The sheet music for the lights: a song that was learned beforehand and maybe tuned by hand, stored beside the

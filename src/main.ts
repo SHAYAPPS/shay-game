@@ -100,6 +100,8 @@ async function boot() {
     }
   };
   requestAnimationFrame(loop);
+  // Browsers stop drawing a page nobody looks at, but the music should go on to the next song.
+  setInterval(() => document.hidden && s.tend(), 500);
 
   s.engine.loadArena('sound/arena.mp3').catch((e) => console.warn('No crowd or pyro sound:', e));
   s.warmUp();

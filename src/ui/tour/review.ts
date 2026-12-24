@@ -17,7 +17,7 @@ const hits = (r: Result) => r.perfect + r.great + r.good;
 const facts = (r: Result) => `${num(hits(r))} of ${num(r.total)} hit, ${num(r.best)} in a row at best`;
 
 /** After a song: how it went, while the crowd is still cheering. */
-export function songCard(p: Played, opt: { next: Track | null; go: () => void; label: string; tip: HTMLElement | null; other?: { label: string; run: () => void } }): HTMLElement {
+export function songCard(p: Played, opt: { before?: Played[]; next: Track | null; go: () => void; label: string; tip: HTMLElement | null; other?: { label: string; run: () => void } }): HTMLElement {
   const r = starRow(innerWidth < 560 ? 48 : 60);
   const el = h(
     'section',
@@ -26,6 +26,7 @@ export function songCard(p: Played, opt: { next: Track | null; go: () => void; l
     r.el,
     h('p', { class: 'points' }, `${num(p.result.score)} points`, p.best ? h('b', null, 'Your best yet') : null),
     h('p', null, `${facts(p.result)}.`),
+    opt.before?.length ? h('ul', { class: 'earlier', 'aria-label': 'Earlier tonight' }, opt.before.map((q) => { const s = starRow(18); s.set(q.result.stars); return h('li', null, h('span', { dir: 'auto' }, q.track.title), s.el); })) : null,
     opt.tip,
     h('div', { class: 'go' },
       h('button', { type: 'button', class: 'big', id: 'go-on', onclick: opt.go }, opt.label),

@@ -1,14 +1,16 @@
 import './tour.css';
 import type { Ready, Show, Solo } from '../../app/Show';
+import type { SongMap } from '../../audio/analysis/types';
 import { LEARN_LIMIT } from '../../audio/engine';
+import { ending, onBar } from '../../audio/mix';
 import { clamp } from '../../core/math';
 import { cutFor, DESK, type Lane, type Level } from '../../game/chart';
 import { boost, lanesOf, SHOP, type Gear } from '../../game/gear';
 import { Performance } from '../../game/performance';
 import {
-  buy, canBuy, cityOf, FINAL, GIGS, isOpen, newTour, nextGig, readTour, settle, suggest, turnout, WISHES, type Facts, type Gig, type TourState,
+  buy, canBuy, cityOf, FINAL, flows, GIGS, isOpen, newTour, nextGig, readTour, settle, suggest, turnout, WISHES, type Facts, type Gig, type TourState,
 } from '../../game/tour';
-import type { Incoming, Track } from '../../library/library';
+import { isBuiltIn, type Incoming, type Track } from '../../library/library';
 import { FULL_KIT, type GearId, type Kit } from '../../venue/site';
 import { venue } from '../../venue/sites';
 import { type Curtain } from '../curtain';
@@ -220,15 +222,19 @@ export class Tour {
   }
   private facts(t: Track): Facts | null {
     const k = t.learned ?? t.hint;
-    return k ? { bpm: k.bpm, drops: k.drops, style: k.style, sing: t.sing } : null;
+    return k ? { bpm: k.bpm, drops: k.drops, style: k.style, sing: t.sing, ways: t.learned?.ways } : null;
   }
   private pick(g: Gig) {
     const s = this.s!;
     this.gig = g;
-    this.set = suggest(s, g, this.songs().map((t) => ({ id: t.id, facts: this.facts(t) })));
+    this.set = suggest(s, g, this.songs().map((t) => ({ id: t.id, facts: this.facts(t), own: !isBuiltIn(t.id), dates: t.dates })));
   }
   private picked(): Track[] {
     return this.set.map((id) => this.show.library.tracks.get(id)).filter((t): t is Track => !!t);
+  }
+  /** Will the first one run into the second on the beat? */
+  private blends(a: Track, b: Track): boolean {
+    return flows(this.facts(a), this.facts(b));
   }
   private granted(): Track | null {
     const { wish } = this.gig;
@@ -252,6 +258,7 @@ export class Tour {
       songs: this.picked(),
       granted: this.granted(),
       cover: (t) => show.library.cover(t),
+      blends: (a, b) => this.blends(a, b),
       best: (t) => s.songs[t.id]?.stars ?? 0,
       swap: (i) => void this.swap(i),
       level: (l) => {
@@ -272,7 +279,13 @@ export class Tour {
     const g = this.gig;
     const { library } = this.show;
     const id = await pickSong(
-      () => this.songs().map((t) => ({ track: t, stars: s.songs[t.id]?.stars ?? 0, wish: !!g.wish && WISHES[g.wish].ok(this.facts(t), s.songs[t.id]), used: this.set.includes(t.id) })),
+      () => {
+        const set = this.picked();
+        return this.songs().map((t) => ({
+          track: t, stars: s.songs[t.id]?.stars ?? 0, wish: !!g.wish && WISHES[g.wish].ok(this.facts(t), s.songs[t.id]), used: this.set.includes(t.id),
+          bpm: this.facts(t)?.bpm ?? 0, blends: [...set.slice(Math.max(0, i - 1), i).filter((q) => q !== t && this.blends(q, t)), ...set.slice(i + 1, i + 2).filter((q) => q !== t && this.blends(t, q))],
+        }));
+      },
       (t) => library.cover(t),
       this.set[i],
       (f) => this.bring(f),
@@ -454,14 +467,29 @@ export class Tour {
     else this.dates();
   }
 
+  /** Where a song stops tonight: long ones at a good moment, and in a set where the next one can take over. */
+  private leaving(i: number, m: SongMap): number | null {
+    const { whole } = this.show.settings;
+    if (this.single || i >= this.picked().length - 1) return whole ? null : cutFor(m);
+    return onBar(m, whole ? ending(m) : (m.marks?.out ?? cutFor(m) ?? ending(m)));
+  }
+  /** Somebody at the desk for one song. */
+  private hands(i: number, m: SongMap, mix: { start?: number; begin?: number; after?: Performance } = {}) {
+    const { kit } = this;
+    return new Performance(this.show, m, { level: this.level, lanes: lanesOf(kit), bars: 8 + boost(kit).bars, end: this.leaving(i, m), ...mix });
+  }
+  /** Points of the songs before this one. */
+  private get points() {
+    return this.played.reduce((q, p) => q + p.result.score, 0);
+  }
+
   private async play(i: number, r: Ready) {
     const { show, hud } = this;
     const s = this.s;
     const run = ++this.run;
     if (!r.map) return this.trouble(r.track, new Error('long'));
     this.ready = r;
-    const kit = this.kit;
-    const perf = new Performance(show, r.map, { level: this.level, lanes: lanesOf(kit), bars: 8 + boost(kit).bars, end: show.settings.whole ? null : (cutFor(r.map) ?? undefined) });
+    const perf = this.hands(i, r.map);
     perf.onDone = () => void this.songOver(i, perf, r);
     this.perf = perf;
     show.world.dark = true;
@@ -473,9 +501,47 @@ export class Tour {
     await show.perform(r, perf, LEAD_IN);
     if (run !== this.run) return;
     hud.learnt = new Set(this.single ? ['desk'] : s?.seen);
-    hud.start(perf, r.track.title, r.track.artist, this.single ? '' : `${g.venue}, ${cityOf(s!, g)}`);
+    hud.start(perf, r.track.title, r.track.artist, this.single ? '' : `${g.venue}, ${cityOf(s!, g)}`, this.points);
+    this.lineUp(i, perf, r);
+  }
+  /** Get the next song of the set ready while this one is played, so that one can grow into the other. */
+  private lineUp(i: number, perf: Performance, r: Ready) {
+    const { show, hud, run } = this;
     const next = this.single ? null : this.picked()[i + 1];
-    if (next) setTimeout(() => run === this.run && show.prepare(next).catch(() => {}), 9000);
+    if (!next) return;
+    void wait(9000)
+      .then(() => (run === this.run ? show.prepare(next) : null))
+      .then((q) => {
+        if (!q?.map || run !== this.run) return;
+        show.queue(q, perf.end!, (s) => {
+          const p = this.hands(i + 1, q.map!, { start: s.first, begin: s.into, after: perf });
+          p.onDone = () => void this.songOver(i + 1, p, q);
+          perf.onDone = () => this.handOver(i, perf, r, p, q);
+          hud.coming(p, next.title);
+          return p;
+        });
+      }, () => {});
+  }
+  /** The next song has taken over, and nobody has stopped dancing. */
+  private handOver(i: number, perf: Performance, r: Ready, next: Performance, q: Ready) {
+    const { show, hud } = this;
+    const { track, result, best } = this.count(perf, r.track);
+    this.perf = next;
+    this.ready = q;
+    hud.next(next, q.track.title, q.track.artist, { title: track.title, stars: result.stars, score: result.score, best });
+    show.keepOnly([q.track.id, this.picked()[i + 2]?.id ?? '']);
+    this.lineUp(i + 1, next, q);
+  }
+  /** Write down how a song went, and let the crowd say what it thinks. */
+  private count(perf: Performance, track: Track): Played {
+    const { show } = this;
+    const result = perf.judge.result();
+    const was = this.single ? null : this.s!.songs[track.id];
+    const p: Played = { track, result, best: !!was && result.score > was.score };
+    this.played.push(p);
+    show.audience.cheer(0.45 + 0.11 * result.stars);
+    if (result.stars >= 4) void wait(700).then(() => show.audience.cheer(0.8));
+    return p;
   }
 
   private async songOver(i: number, perf: Performance, r: Ready) {
@@ -483,13 +549,7 @@ export class Tour {
     hud.stop();
     this.perf = null;
     const run = ++this.run;
-    const s = this.s;
-    const result = perf.judge.result();
-    const was = this.single ? null : s!.songs[r.track.id];
-    const p: Played = { track: r.track, result, best: !!was && result.score > was.score };
-    this.played.push(p);
-    show.audience.cheer(0.45 + 0.11 * result.stars);
-    if (result.stars >= 4) void wait(700).then(() => show.audience.cheer(0.8));
+    const p = this.count(perf, r.track);
     const songs = this.picked();
     const next = this.single ? null : (songs[i + 1] ?? null);
     const tip = this.timing(perf);
@@ -516,7 +576,7 @@ export class Tour {
         if (run === this.run) this.trouble(next, e as Error);
       }
     };
-    this.put('between', songCard(p, { next, label: next ? 'Next song' : this.gig === FINAL ? 'Take a bow' : 'Read the review', tip, go: () => void go() }));
+    this.put('between', songCard(p, { before: this.played.slice(0, -1), next, label: next ? 'Next song' : this.gig === FINAL ? 'Take a bow' : 'Read the review', tip, go: () => void go() }));
     // Fingers may still be on the keys: give the button a moment before the space bar can press it.
     await wait(1100);
     if (run === this.run && this.view === 'between') this.page.querySelector<HTMLElement>('#go-on')?.focus({ preventScroll: true });

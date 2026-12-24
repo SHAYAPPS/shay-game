@@ -1,3 +1,4 @@
+import { fits } from '../audio/mix.ts';
 import { clamp, lerp } from '../core/math.ts';
 import type { GearId, SiteId } from '../venue/site.ts';
 import type { Level } from './chart.ts';
@@ -11,7 +12,11 @@ export interface Facts {
   style: string;
   /** Known to be sung along to. */
   sing?: boolean;
+  /** Beats a minute where it can be joined and left in a mix, for songs that do not keep to one speed. */
+  ways?: [number, number];
 }
+/** Will one song run into the other on the beat? */
+export const flows = (a: Facts | null | undefined, b: Facts | null | undefined) => !!a && !!b && fits(a.ways?.[1] ?? a.bpm, b.ways?.[0] ?? b.bpm);
 export const WISHES: Record<WishId, { text: string; ok: (f: Facts | null, song: SongRecord | undefined) => boolean }> = {
   fast: { text: 'something fast, 124 beats a minute or more', ok: (f) => !!f && f.bpm >= 123.5 },
   slow: { text: 'a slower one, under 112 beats a minute', ok: (f) => !!f && f.bpm < 112 },
@@ -193,23 +198,47 @@ export function buy(s: TourState, id: GearId): boolean {
 export const totalStars = (s: TourState) => GIGS.reduce((q, g) => q + Math.floor((s.gigs[g.id]?.stars ?? 0) + 1e-6), 0);
 export const mostStars = GIGS.length * 5;
 
-/** Songs for tonight: what the crowd wishes for first, then whatever has been played least. */
-export function suggest(s: TourState, g: Gig, songs: { id: string; facts: Facts | null }[]): string[] {
-  const out: string[] = [];
-  const left = songs.map((q, i) => ({ ...q, i, plays: s.songs[q.id]?.plays ?? 0 }));
-  const take = (list: typeof left) => {
-    const best = [...list].sort((a, b) => a.plays - b.plays || a.i - b.i)[0];
-    if (!best) return;
-    out.push(best.id);
-    left.splice(left.indexOf(best), 1);
+export interface Candidate {
+  id: string;
+  facts: Facts | null;
+  /** The person added it: they will want to hear it soon. */
+  own?: boolean;
+  /** Dates it goes especially well with, and its place in that evening's set. */
+  dates?: Record<string, number>;
+}
+/**
+ * Songs for tonight: one the crowd wishes for, best at the end, then those that belong to this date, then whatever has
+ * been played least. Songs that can run into each other on the beat go together.
+ */
+export function suggest(s: TourState, g: Gig, songs: Candidate[]): string[] {
+  const n = g.songs;
+  const wished = songs.map((q) => !!g.wish && WISHES[g.wish].ok(q.facts, s.songs[q.id]));
+  const bare = (i: number, place: number) => {
+    const { id, own, dates } = songs[i];
+    const plays = s.songs[id]?.plays ?? 0;
+    return Math.min(plays, 8) * 1.5 + i * 0.001 - (own && !plays ? 21 : 0) - (dates?.[g.id] === place ? 20 : 0);
   };
-  const { wish } = g;
-  if (wish) take(left.filter((q) => WISHES[wish].ok(q.facts, s.songs[q.id])));
-  while (out.length < g.songs && left.length) take(left);
-  // Not enough songs yet: play some twice.
-  for (let i = 0; out.length < g.songs && songs.length; i++) out.push(songs[i % songs.length].id);
-  // The wish is best granted last.
-  return out.slice(0, g.songs).reverse();
+  // Looking at every order of a whole record collection would take ages: the best few for each place are enough.
+  const pool = new Set<number>();
+  for (let p = 0; p < n; p++)
+    for (const extra of [0, 25]) songs.map((_, i) => ({ i, v: bare(i, p) - (wished[i] ? extra : 0) })).sort((a, b) => a.v - b.v).slice(0, 9).forEach((q) => pool.add(q.i));
+  let best: number[] = [];
+  let least = Infinity;
+  const walk = (set: number[], cost: number) => {
+    if (set.length === n) {
+      const k = set.map((i) => wished[i]).lastIndexOf(true);
+      const v = cost - (k < 0 ? 0 : k === n - 1 ? 27 : 25);
+      if (v < least) [best, least] = [set, v];
+      return;
+    }
+    for (const i of pool) {
+      const last = songs[set[set.length - 1]]?.facts;
+      const now = songs[i].facts;
+      walk([...set, i], cost + bare(i, set.length) + (set.includes(i) ? 100 : 0) - (flows(last, now) ? 2 : 0));
+    }
+  };
+  if (songs.length) walk([], 0);
+  return best.map((i) => songs[i].id);
 }
 
 /** A saved tour from an older or damaged file is better started anew than half read. */

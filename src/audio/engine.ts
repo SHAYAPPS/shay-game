@@ -1,108 +1,214 @@
 import { clamp, sat } from '../core/math';
 import type { FxKind } from '../show/types';
 import { ARENA, type ArenaSound } from './arena';
+import { along, reach, valueAt, type Channel, type Curve } from './mix';
 
 /** Plays one recording and always knows exactly which moment is coming out of the speakers. */
 export interface Player {
   readonly duration: number;
   readonly playing: boolean;
-  /** Seconds from the start of the recording that are audible right now. */
-  position(): number;
+  /** Seconds from the start of the recording that are audible right now, or at another audio-clock time. */
+  position(heard?: number): number;
   /** The audio-clock time at which a moment of the recording will be played, for scheduling sounds on the beat. */
   when(t: number): number;
-  /** `rise` fades in over that many seconds; `wait` seconds pass before the sound begins. */
-  play(from?: number, rise?: number, wait?: number): void;
+  /** `rise` fades in over that many seconds; the sound begins at the audio-clock time `at`. */
+  play(from?: number, rise?: number, at?: number): void;
   /** Seconds until the sound begins. */
-  lead(): number;
-  pause(): void;
+  lead(heard?: number): number;
+  /** `heard`: the audio-clock time that reaches the ears now, when several decks have to stop together. */
+  pause(heard?: number): void;
   seek(t: number): void;
+  /** Follow a path through the recording, as in a DJ mix. `x` is the audio-clock time of its zero. Only for recordings in memory. */
+  ride?(path: Curve, sound: Channel, x: number): void;
   /** Fade out and let go of the recording. */
   release(fade: number): void;
   ended: (() => void) | null;
 }
 
 const CLICK = 0.012;
+/** A piece of the recording on its way to the speakers. */
+interface Voice {
+  src: AudioBufferSourceNode;
+  env: GainNode;
+}
 
 /** Whole recording in memory: sample-accurate, so the lights can trust it. */
 class BufferPlayer implements Player {
   playing = false;
   ended: (() => void) | null = null;
-  private src: AudioBufferSourceNode | null = null;
-  private env: GainNode | null = null;
+  readonly duration: number;
+  private voices: Voice[] = [];
+  /** Where the recording stands, or where it began, and the audio-clock time of that. */
   private at = 0;
   private t0 = 0;
+  /** What a DJ is doing with it, if anything. */
+  private path: Curve = [];
+  private sound: Channel | null = null;
+  private x = 0;
+  private stood = 0;
+  private echo: (() => void) | null = null;
+  private readonly bass: BiquadFilterNode;
+  private readonly body: BiquadFilterNode;
+  private readonly fader: GainNode;
   private readonly bus: GainNode;
 
   constructor(private readonly e: Engine, private buffer: AudioBuffer | null, level: number) {
-    this.bus = e.ctx.createGain();
+    const c = e.ctx;
+    const shelf = (f: number) => {
+      const q = c.createBiquadFilter();
+      q.type = 'lowshelf';
+      q.frequency.value = f;
+      return q;
+    };
+    this.bass = shelf(210);
+    this.body = shelf(2300);
+    this.fader = c.createGain();
+    this.bus = c.createGain();
     this.bus.gain.value = level;
-    this.bus.connect(e.music);
+    this.bass.connect(this.body).connect(this.fader).connect(this.bus).connect(e.music);
     this.duration = buffer!.duration;
   }
-  readonly duration: number;
 
-  position() {
-    return this.playing ? clamp(this.at + this.e.heard() - this.t0, this.at, this.duration) : this.at;
+  /** The place that sounds at an audio-clock time, as if the recording had no beginning and no end. */
+  private place(t: number) {
+    return this.path.length ? along(this.path, t - this.x) : this.at + t - this.t0;
+  }
+  position(heard = this.e.heard()) {
+    return this.playing ? clamp(this.place(heard), this.at, this.duration) : this.at;
   }
   when(t: number) {
-    return this.t0 + (t - this.at);
+    return this.path.length ? this.x + reach(this.path, t) : this.t0 + (t - this.at);
   }
-  lead() {
-    return this.playing ? Math.max(0, this.t0 - this.e.heard()) : 0;
+  lead(heard = this.e.heard()) {
+    return this.playing ? Math.max(0, this.t0 - heard) : 0;
   }
-  play(from = this.at, rise = 0, wait = 0) {
+
+  play(from?: number, rise = 0, at = this.e.soon()) {
     if (!this.buffer) return;
     this.halt();
+    if (from !== undefined) {
+      this.path = [];
+      this.sound = null;
+      this.at = from;
+    } else if (this.sound) {
+      // Go on in the middle of a mix, everything as much later as the break was long.
+      this.x += at - this.stood;
+      if (this.path.length) at = Math.max(at, this.x + this.path[0][0]);
+    }
+    this.begin(at, rise);
+  }
+  ride(path: Curve, sound: Channel, x: number) {
+    this.path = path;
+    this.sound = sound;
+    this.x = x;
+    if (this.playing) this.steer();
+    else this.begin(Math.max(this.e.soon(), path.length ? x + path[0][0] : 0), 0);
+  }
+
+  /** Start the sound at an audio-clock time. */
+  private begin(at: number, rise: number) {
+    const t = (this.t0 = this.e.whole(at));
+    // On whole samples the browser plays the recording exactly as it is; anywhere between them it gets a little dull.
+    this.at = this.e.whole(clamp(this.sound ? this.place(t) : this.at, 0, Math.max(0, this.duration - 0.05)));
+    this.voice(t, this.at, rise || (this.at > 0.05 ? CLICK : 0.001));
+    this.playing = true;
+    this.steer();
+  }
+  private voice(t: number, from: number, rise: number) {
     const c = this.e.ctx;
-    const s = c.createBufferSource();
+    const src = c.createBufferSource();
     const env = c.createGain();
-    s.buffer = this.buffer;
-    s.connect(env).connect(this.bus);
-    const at = clamp(from, 0, Math.max(0, this.duration - 0.05));
-    const t = c.currentTime + 0.025 + wait;
+    src.buffer = this.buffer;
+    src.connect(env).connect(this.bass);
     env.gain.setValueAtTime(0, t);
-    env.gain.linearRampToValueAtTime(1, t + (rise || (at > 0.05 ? CLICK : 0.001)));
-    s.onended = () => {
-      if (this.src !== s) return;
-      this.src = null;
+    env.gain.linearRampToValueAtTime(1, t + rise);
+    const v = { src, env };
+    src.onended = () => {
+      const i = this.voices.indexOf(v);
+      if (i >= 0) this.voices.splice(i, 1);
+      if (i < 0 || this.voices.length) return;
       this.playing = false;
       this.at = this.duration;
       this.ended?.();
     };
-    s.start(t, at);
-    this.src = s;
-    this.env = env;
-    this.at = at;
-    this.t0 = t;
-    this.playing = true;
+    src.start(t, from);
+    this.voices.push(v);
   }
+
+  /** Hand the speed, the faders and the echo over to the audio clock. */
+  private steer() {
+    const { path, sound, x } = this;
+    const now = this.e.ctx.currentTime;
+    const { src, env } = this.voices[0];
+    for (const v of this.voices.splice(1)) {
+      // An earlier plan to go back to normal is off.
+      v.env.disconnect();
+      v.src.stop();
+      env.gain.cancelScheduledValues(now);
+      env.gain.setValueAtTime(1, now);
+      src.stop(now + this.duration * 2);
+    }
+    src.playbackRate.cancelScheduledValues(0);
+    for (let i = 0; i < path.length; i++) {
+      const [t, s] = path[i];
+      const next = path[i + 1];
+      if (!next || x + next[0] > now) src.playbackRate.setValueAtTime(next ? (next[1] - s) / (next[0] - t) : 1, Math.max(now, x + t));
+    }
+    // Back at its own speed, a fresh start on a whole sample gives the full treble back.
+    const last = path[path.length - 1];
+    const stays = sound && valueAt(sound.level, 1e9) !== 0;
+    if (path.length > 2 && stays && x + last[0] > now) {
+      const t = this.e.whole(x + last[0] + 0.05);
+      const from = this.e.whole(this.place(t));
+      if (from < this.duration - 1) {
+        this.voice(t, from, 0.01);
+        env.gain.setValueAtTime(1, t);
+        env.gain.linearRampToValueAtTime(0, t + 0.01);
+        src.stop(t + 0.02);
+      }
+    }
+    const turn = (p: AudioParam, curve: Curve | undefined, idle: number) => {
+      p.cancelScheduledValues(0);
+      p.setValueAtTime(curve?.length ? valueAt(curve, now - x) : idle, now);
+      for (const [t, v] of curve ?? []) if (x + t > now) p.linearRampToValueAtTime(v, x + t);
+    };
+    turn(this.fader.gain, sound?.level, 1);
+    turn(this.bass.gain, sound?.bass, 0);
+    turn(this.body.gain, sound?.body, 0);
+    this.echo?.();
+    this.echo = sound?.echo && x > now + sound.echo * 1.1 ? this.e.echoes(this.fader, x, sound.echo) : null;
+  }
+
   private halt(fade = CLICK) {
-    const { src, env } = this;
-    this.src = this.env = null;
-    if (!src || !env) return;
     const t = this.e.ctx.currentTime;
-    env.gain.cancelScheduledValues(t);
-    env.gain.setValueAtTime(env.gain.value, t);
-    env.gain.linearRampToValueAtTime(0, t + fade);
-    src.stop(t + fade + 0.01);
+    for (const { src, env } of this.voices) {
+      env.gain.cancelScheduledValues(t);
+      env.gain.setValueAtTime(env.gain.value, t);
+      env.gain.linearRampToValueAtTime(0, t + fade);
+      src.stop(t + fade + 0.01);
+    }
+    this.voices = [];
   }
-  pause() {
+  pause(heard = this.e.heard()) {
     if (!this.playing) return;
-    this.at = this.position();
+    this.at = this.position(heard);
+    this.stood = heard;
     this.playing = false;
     this.halt(0.05);
   }
   seek(t: number) {
-    if (this.playing) this.play(t);
-    else this.at = clamp(t, 0, this.duration);
+    if (this.playing) return this.play(t);
+    this.path = [];
+    this.sound = null;
+    this.at = clamp(t, 0, this.duration);
   }
   release(fade: number) {
     this.ended = null;
     this.playing = false;
     this.halt(Math.max(CLICK, fade));
     this.buffer = null;
-    const b = this.bus;
-    setTimeout(() => b.disconnect(), fade * 1000 + 200);
+    const nodes = [this.bus, this.fader];
+    setTimeout(() => nodes.forEach((n) => n.disconnect()), fade * 1000 + 200);
   }
 }
 
@@ -201,6 +307,7 @@ export class Engine {
   private readonly pyro: GainNode;
   private readonly end: AudioNode;
   private arena: AudioBuffer | null = null;
+  private hiss: AudioBuffer | null = null;
   private murmur: GainNode | null = null;
   private roar: GainNode | null = null;
   private listener: [number, number, number] = [0, 8, 20];
@@ -311,6 +418,14 @@ export class Engine {
   heard() {
     return this.ctx.currentTime - this.latency;
   }
+  /** The next audio-clock time at which a sound can safely begin, or so many seconds later. */
+  soon(wait = 0) {
+    return this.ctx.currentTime + 0.025 + wait;
+  }
+  /** The nearest moment that falls on a whole sample. */
+  whole(t: number) {
+    return Math.round(t * this.ctx.sampleRate) / this.ctx.sampleRate;
+  }
 
   /** Once per frame. */
   tick(dt: number) {
@@ -327,6 +442,64 @@ export class Engine {
   }
   stream(blob: Blob, level: number): Player {
     return new StreamPlayer(this, blob, level);
+  }
+
+  // ------------------------------------------------------------------ a DJ's tricks
+  /** What a channel plays in the last moment before `x` goes round and round and dies away. Returns a way to stop it. */
+  echoes(from: AudioNode, x: number, beat: number) {
+    const c = this.ctx;
+    const send = c.createGain();
+    const line = c.createDelay(2);
+    const back = c.createGain();
+    const thin = c.createBiquadFilter();
+    thin.type = 'highpass';
+    thin.frequency.value = 420;
+    line.delayTime.value = beat * 0.75;
+    back.gain.value = 0.58;
+    send.gain.value = 0;
+    send.gain.setValueAtTime(0, x - beat * 1.02);
+    send.gain.linearRampToValueAtTime(0.75, x - beat * 0.9);
+    send.gain.setValueAtTime(0.75, x);
+    send.gain.linearRampToValueAtTime(0, x + 0.02);
+    from.connect(send).connect(line).connect(thin).connect(this.music);
+    thin.connect(back).connect(line);
+    const off = () => {
+      clearTimeout(timer);
+      thin.disconnect();
+      send.disconnect();
+      line.disconnect();
+    };
+    const timer = setTimeout(off, (x - c.currentTime + beat * 9) * 1000);
+    return off;
+  }
+  /** Rushing air that climbs from one moment to another. Returns a way to stop it. */
+  riser(t0: number, t1: number, level = 0.13) {
+    const c = this.ctx;
+    const n = c.sampleRate;
+    if (!this.hiss) {
+      this.hiss = c.createBuffer(2, n * 2, n);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = this.hiss.getChannelData(ch);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+    }
+    const s = c.createBufferSource();
+    s.buffer = this.hiss;
+    s.loop = true;
+    const f = c.createBiquadFilter();
+    f.type = 'bandpass';
+    f.Q.value = 1.1;
+    f.frequency.setValueAtTime(350, t0);
+    f.frequency.exponentialRampToValueAtTime(7500, t1);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(level * 0.35, t0 + (t1 - t0) * 0.5);
+    g.gain.linearRampToValueAtTime(level, t1 - 0.03);
+    g.gain.linearRampToValueAtTime(0, t1 + 0.02);
+    s.connect(f).connect(g).connect(this.music);
+    s.start(t0);
+    s.stop(t1 + 0.05);
+    return () => g.disconnect();
   }
 
   // ------------------------------------------------------------------ levels

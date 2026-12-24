@@ -2,20 +2,66 @@ import { hashString, Rng, type RGB } from '../core/math';
 import { PALETTES, punch } from '../show/palettes';
 import type { Palette } from '../show/types';
 
-/** Shrink artwork to something sensible to keep. */
+/**
+ * The part of a cover that is really a picture. Covers taken from videos often come with bars above and below, or all
+ * around. A bar has one colour and ends in a straight edge right across, unlike the empty space on a plain cover.
+ */
+function inside(bmp: ImageBitmap): { x: number; y: number; w: number; h: number } {
+  const N = 100;
+  const c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(bmp, 0, 0, N, N);
+  const d = g.getImageData(0, 0, N, N).data;
+  const box = { x0: 0, y0: 0, x1: N, y1: N };
+  const apart = (a: number, b: number) => [0, 1, 2, 3].some((k) => Math.abs(d[4 * a + k] - d[4 * b + k]) > 22);
+  /** How deep the bars on two opposite sides are. */
+  const depth = (upright: boolean) => {
+    const [a0, a1, b0, b1] = upright ? [box.y0, box.y1, box.x0, box.x1] : [box.x0, box.x1, box.y0, box.y1];
+    const spot = (line: number, q: number) => (upright ? line * N + q : q * N + line);
+    /** The share of a line that looks different from another line, or from one spot. */
+    const differ = (line: number, than: (q: number) => number) => {
+      let n = 0;
+      for (let q = b0; q < b1; q++) if (apart(spot(line, q), than(q))) n++;
+      return n / (b1 - b0);
+    };
+    const one = (from: number, step: number) => {
+      const bar = spot(from, (b0 + b1) >> 1);
+      let k = 0;
+      while (k < (a1 - a0) * 0.36 && differ(from + k * step, () => bar) < 0.03) k++;
+      // The line where it ends may be a mixture of the bar and the picture, so look at the ones on either side of it.
+      return k && differ(from + (k + 1) * step, (q) => spot(from + (k - 1) * step, q)) > 0.6 ? k + 1 : 0;
+    };
+    const [p, q] = [one(a0, 1), one(a1 - 1, -1)];
+    return p && q && Math.abs(p - q) <= 3 ? Math.max(p, q) : 0;
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    const y = depth(true);
+    box.y0 += y;
+    box.y1 -= y;
+    const x = depth(false);
+    box.x0 += x;
+    box.x1 -= x;
+    if (!x && !y) break;
+  }
+  const { width: W, height: H } = bmp;
+  return { x: (box.x0 / N) * W, y: (box.y0 / N) * H, w: ((box.x1 - box.x0) / N) * W, h: ((box.y1 - box.y0) / N) * H };
+}
+
+/** Make a cover square, and shrink it to something sensible to keep. */
 export async function shrink(b: Blob, side = 512): Promise<Blob> {
   const bmp = await createImageBitmap(b);
-  const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
-  if (k === 1 && b.size < 200_000) {
+  const p = inside(bmp);
+  const s = Math.min(p.w, p.h);
+  if (s <= side && b.size < 200_000 && s === bmp.width && s === bmp.height) {
     bmp.close();
     return b;
   }
   const c = document.createElement('canvas');
-  c.width = Math.max(1, Math.round(bmp.width * k));
-  c.height = Math.max(1, Math.round(bmp.height * k));
+  c.width = c.height = Math.max(1, Math.round(Math.min(side, s)));
   const g = c.getContext('2d')!;
   g.imageSmoothingQuality = 'high';
-  g.drawImage(bmp, 0, 0, c.width, c.height);
+  g.drawImage(bmp, p.x + (p.w - s) / 2, p.y + (p.h - s) / 2, s, s, 0, 0, c.width, c.height);
   bmp.close();
   return new Promise((r) => c.toBlob((o) => r(o ?? b), 'image/jpeg', 0.86));
 }

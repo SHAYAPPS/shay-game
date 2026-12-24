@@ -11,7 +11,7 @@ import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { analyzeSong } from '../src/audio/analysis/analyze.ts';
 import type { SongMap, SongNotes } from '../src/audio/analysis/types.ts';
-import { pack, probe, type Sheet, type Sound } from '../src/audio/sheet.ts';
+import { inShort, pack, probe, type Sheet, type Sound } from '../src/audio/sheet.ts';
 import type { ShowNotes } from '../src/show/types.ts';
 
 const HERE = fileURLToPath(new URL('..', import.meta.url));
@@ -62,11 +62,14 @@ if (only) {
   if (song) {
     copyFileSync(from, `${to}/${only}.mp3`);
     const jpg = `${to}/${only}.jpg`;
-    if (song.cover) spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', from, '-an', '-frames:v', '1', '-vf', 'crop=min(iw\\,ih):min(iw\\,ih),scale=512:512:flags=lanczos', '-q:v', '3', jpg]);
+    if (song.cover) {
+      const [x, y, s] = song.cover === true ? [0, 0, 1] : song.cover;
+      spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', from, '-an', '-frames:v', '1', '-vf', `crop=iw*${s}:ih*${s}:iw*${x}:ih*${y},crop=min(iw\\,ih):min(iw\\,ih),scale=512:512:flags=lanczos`, '-q:v', '3', jpg]);
+    }
     const fact = {
       id: `pack-${only}`, title: song.title, artist: song.artist, album: song.album ?? '', duration: m.duration, seed: song.seed, url: `music/${only}.mp3`, sheet: `music/${only}.json`,
-      ...(song.cover && existsSync(jpg) && { cover: `music/${only}.jpg` }), ...(song.show.colours?.main && { tint: song.show.colours.main }), ...(song.sing && { sing: true }),
-      learned: { version: m.version, bpm: m.bpm, key: m.key, minor: m.minor, style: m.style, drops: m.drops.length, steady: m.steady },
+      ...(song.cover && existsSync(jpg) && { cover: `music/${only}.jpg` }), ...(song.show.colours?.main && { tint: song.show.colours.main }), ...(song.sing && { sing: true }), ...(song.dates && { dates: song.dates }),
+      learned: inShort(m),
     };
     writeFileSync(`${to}/../${only}.fact`, JSON.stringify(fact));
   }

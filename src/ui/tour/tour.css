@@ -7,6 +7,15 @@
 .song-now { min-width: 0; }
 .song-now h2 { margin: 0; font: 800 38px/0.98 var(--display); overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .song-now p { margin: 4px 0 0; color: var(--ink2); }
+/* The next song of the set has just taken over. */
+.song-now.taking h2 { width: fit-content; transform-origin: 0 100%; animation: tag 5s linear; }
+.song-now.taking p { animation: under-tag 5s linear; }
+@keyframes tag {
+  0% { background: #ffe14a; box-shadow: 0 0 0 7px #ffe14a; color: #17150c; transform: translate(6px, 2px) rotate(-1.5deg) scale(1.35); animation-timing-function: cubic-bezier(0.2, 0.8, 0.3, 1); }
+  7%, 96% { background: #ffe14a; box-shadow: 0 0 0 7px #ffe14a; color: #17150c; transform: translate(6px, 2px) rotate(-1.5deg); }
+  96.1% { background: none; box-shadow: none; color: var(--ink); transform: translate(6px, 2px); }
+}
+@keyframes under-tag { 0%, 96% { transform: translate(4px, 11px); } }
 .song-now .next { margin-top: 8px; font: 700 24px/1 var(--display); color: var(--ink); }
 .song-now .next.hot { color: #ffe14a; }
 .tally { flex: none; display: flex; align-items: flex-start; gap: 14px; text-align: right; pointer-events: auto; }
@@ -16,11 +25,20 @@
 .stars .dim { fill: rgb(246 244 239 / 0.26); }
 .stars .lit { fill: #ffe14a; }
 .tally .stars { margin-top: 8px; filter: drop-shadow(0 1px 3px rgb(0 0 0 / 0.6)); }
+.tally > div { position: relative; }
+.banked { position: absolute; right: 0; top: 100%; display: flex; align-items: center; justify-content: flex-end; gap: 10px; margin: 12px 0 0; width: max-content; max-width: min(66vw, 460px); text-shadow: 0 1px 8px rgb(0 0 0 / 0.8); animation: rise 0.3s; transition: opacity 0.6s; }
+.banked[hidden] { display: none; }
+.banked.gone { opacity: 0; }
+.banked b { font: 800 24px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.banked i { flex: none; padding: 1px 8px 3px; background: #ffe14a; color: #17150c; font: 800 18px/1.1 var(--display); text-shadow: none; }
+.tally .banked .stars { flex: none; margin: 0; }
 .showtime { position: absolute; left: 50%; top: 32%; transform: translateX(-50%) rotate(-2deg); padding: 6px 22px 8px; min-height: 52px; background: #ffe14a; color: #17150c; font: 900 40px/1 var(--display); pointer-events: auto; clip-path: polygon(0 5%, 1.2% 0, 40% 3%, 99% 0, 100% 24%, 99.2% 50%, 100% 95%, 61% 98%, 1% 100%, 0.4% 60%); animation: offer 0.9s ease-in-out infinite alternate; touch-action: none; }
 .showtime kbd { margin-left: 14px; font: 700 17px/1 var(--text); vertical-align: middle; }
 @keyframes offer { to { transform: translateX(-50%) rotate(-2deg) scale(1.07); } }
 .hud.tall .score { font-size: 40px; }
 .hud.tall .song-now h2 { font-size: 27px; }
+.hud.tall .banked { margin-top: 8px; gap: 8px; }
+.hud.tall .banked b { font-size: 21px; }
 .hud.tall header { padding: calc(14px + env(safe-area-inset-top)) 14px 40px; gap: 12px; }
 .hud.tall .showtime { top: 25%; }
 @media (pointer: coarse) {
@@ -94,6 +112,12 @@ kbd { font-family: var(--text); }
 .set span:not(.stars, .sr), .pick-song > span:not(.stars, .sr, .fresh) { flex: 1; min-width: 0; }
 .set b, .pick-song b { display: block; font: 800 25px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .set i, .pick-song i { display: block; font-style: normal; font-size: 15px; line-height: 1.3; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* How one song turns into the next, in the line between them. */
+.join { display: flex; align-items: center; gap: 10px; color: var(--ink2); font-size: 14px; line-height: 20px; }
+.join::before, .join::after { content: ""; height: 1px; background: var(--line); }
+.join::before { width: 50px; }
+.join::after { flex: 1; }
+.set li:has(.join) button { border-bottom: 0; }
 .set em { font-style: normal; font-weight: 650; font-size: 15px; color: var(--ink2); }
 .set button:hover em { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .levels { display: flex; margin-top: 20px; border-radius: 6px; background: rgb(246 244 239 / 0.13); padding: 3px; }
@@ -150,6 +174,8 @@ kbd { font-family: var(--text); }
 .song-card .points + p { margin-top: 8px; color: var(--ink2); }
 .song-card .go { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 26px; }
 .song-card .up-next { margin-top: 14px; color: var(--ink2); }
+.earlier { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 28px; margin: 16px 0 0; padding: 0; list-style: none; }
+.earlier li { display: flex; align-items: center; gap: 10px; font: 700 24px/1 var(--display); }
 .song-card .timing { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 16px; margin-top: 20px; max-width: 40em; }
 
 /* The morning after. */
@@ -218,6 +244,7 @@ kbd { font-family: var(--text); }
   .poster { left: 12px; right: 12px; width: auto; top: calc(74px + env(safe-area-inset-top)); max-height: calc(100% - 88px); }
   .tonight { display: none; left: 0; width: auto; padding: calc(72px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom)); background: linear-gradient(to top, rgb(9 9 9 / 0.94), rgb(9 9 9 / 0.84) 62%, rgb(9 9 9 / 0.3)); }
   .tonight .to-dates { display: grid; margin: 0 0 6px -10px; background: rgb(30 29 28 / 0.86); }
+  .tonight .big { box-shadow: 0 20px 0 #0a0a0a; }
   .sheet-up .tonight { display: flex; }
   .sheet-up .poster { display: none; }
   .fresh-tour { width: 100%; padding: 24px 18px 26px; background: rgb(9 9 9 / 0.72); }
@@ -228,6 +255,12 @@ kbd { font-family: var(--text); }
 }
 @media (max-width: 560px) {
   .coach { font-size: 18px; top: 26%; }
+  .sheet-dialog ul { padding: 0 16px; }
+  .pick-song { flex-wrap: wrap; row-gap: 0; }
+  .pick-song > span:not(.stars, .sr, .fresh) { flex: 1 1 calc(100% - 70px); }
+  .pick-song em, .pick-song .stars { margin-left: 60px; }
+  .pick-song em ~ .stars { margin-left: 0; }
+  .pick-song .fresh { display: none; }
   .opening { top: 17%; }
   .news .scroll { padding: 14px 18px 20px; }
   .news header { font-size: 17px; }
@@ -240,6 +273,15 @@ kbd { font-family: var(--text); }
   .song-card .big { flex: 1 1 100%; }
   .song-card .go { align-self: stretch; }
   .tonight-desk { gap: 10px 18px; }
+}
+/* Three songs in a set, on a laptop. */
+@media (max-height: 840px) and (min-width: 621px) {
+  .tonight.long { padding-top: calc(74px + env(safe-area-inset-top)); --shrink: 0.8; }
+  .tonight.long .set button { min-height: 52px; padding: 3px 0; }
+  .tonight.long .join { line-height: 15px; }
+  .tonight.long h3 { margin-top: 14px; }
+  .tonight.long .levels { margin-top: 14px; }
+  .tonight.long .levels + .how { display: none; }
 }
 /* A phone on its side: everything a size smaller, nothing below the edge. */
 @media (max-height: 640px) and (min-width: 621px) {
@@ -266,7 +308,7 @@ kbd { font-family: var(--text); }
   .set img { width: 40px; height: 40px; }
   .levels { margin-top: 10px; }
   .levels button { min-height: 38px; }
-  .tonight .big { min-height: 48px; margin-top: 10px; }
+  .tonight .big { min-height: 48px; margin-top: 10px; box-shadow: 0 14px 0 #0a0a0a; }
   .fresh-tour { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; align-content: safe center; width: 100%; padding: 12px var(--edge); background: rgb(9 9 9 / 0.76); }
   .fresh-tour h2 { grid-column: 1 / 3; font-size: 46px; }
   .fresh-tour > p:first-of-type { grid-column: 1 / 3; margin-top: 8px; font-size: 16px; }

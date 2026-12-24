@@ -70,6 +70,8 @@ export class Screens {
   private textOn = 0;
   private textMode: number = TEXT.none;
   private tCue = 0;
+  /** Seconds for which the name of a new song still has to be up. */
+  private news = 0;
   /** What is on the wall now, for the interface. */
   current = '';
 
@@ -229,6 +231,11 @@ export class Screens {
     this.blockFor = this.rowFor = '';
   }
 
+  /** The song came in through the back door, in the middle of a mix: write its name on the wall all the same. */
+  announce() {
+    this.news = 9;
+  }
+
   setBrand(name: string) {
     this.brand = name.trim() || 'Headliner';
     this.letters(this.brand);
@@ -275,9 +282,8 @@ export class Screens {
   }
 
   /** Compile what a show will need ahead of time, so nothing stutters at the first drop. */
-  async prepare(renderer: THREE.WebGLRenderer, plan: ShowPlan | null) {
+  async prepare(renderer: THREE.WebGLRenderer, plan: ShowPlan | null, art = this.shared.uHasArt.value > 0) {
     const names = new Set<string>(['silk']);
-    const art = this.shared.uHasArt.value > 0;
     for (const c of plan?.cues ?? []) names.add(Screens.choose(c.look.screens, c.visual, art));
     const s = new THREE.Scene();
     for (const n of names) {
@@ -398,7 +404,12 @@ export class Screens {
           if (r < 0.1 || (r > 0.28 && r < 0.36)) title = this.brand;
         }
       }
+      if (this.news > 0 && this.news < 8.6 && (mode === TEXT.none || mode === TEXT.rows)) {
+        mode = TEXT.title;
+        title = words?.[0] ?? this.title;
+      }
       if (cue.fill === 'black' && left < 1) mode = TEXT.none;
+      this.news = Math.max(0, this.news - dt);
     }
     if (this.mediaMix > 0.5 && mode !== TEXT.count) mode = TEXT.none;
     if (!exact) title = title.toUpperCase();

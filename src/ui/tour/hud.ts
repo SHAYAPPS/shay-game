@@ -50,13 +50,23 @@ export class Hud {
   learnt = new Set<string>();
   onLearnt: (lesson: string) => void = () => {};
   private perf: Performance | null = null;
+  /** The next song of the set: its notes already roll in behind the last ones of this song. */
+  private heir: Performance | null = null;
+  private heirTitle = '';
+  /** Points of the songs before. */
+  private base = 0;
   private readonly canvas = h('canvas', { 'aria-hidden': 'true' });
   private readonly g = this.canvas.getContext('2d')!;
   private readonly title = h('h2', { dir: 'auto' });
-  private readonly place = h('p', null);
+  private readonly place = h('p', { dir: 'auto' });
+  private where = '';
   private readonly soon = h('p', { class: 'next' });
+  private readonly label = h('div', { class: 'song-now' }, this.title, this.place, this.soon);
   private readonly score = h('output', { class: 'score', 'aria-live': 'off' }, '0');
   private readonly stars: StarRow = starRow();
+  /** How the song before went, while the next one is already playing. */
+  private readonly banked = h('p', { class: 'banked', role: 'status', hidden: true });
+  private bankEnd = 0;
   private readonly line = h('i', null);
   private readonly coach = h('p', { class: 'coach', role: 'status', hidden: true });
   private readonly opening = h('div', { class: 'opening', 'aria-hidden': 'true', hidden: true });
@@ -97,7 +107,7 @@ export class Hud {
       { class: 'hud', 'aria-label': 'The desk', hidden: true },
       this.canvas,
       h('div', { class: 'progress' }, this.line),
-      h('header', null, h('div', { class: 'song-now' }, this.title, this.place, this.soon), h('div', { class: 'tally' }, h('div', null, this.score, this.stars.el), pause)),
+      h('header', null, this.label, h('div', { class: 'tally' }, h('div', null, this.score, this.stars.el, this.banked), pause)),
       this.opening,
       this.coach,
       this.bShow,
@@ -117,33 +127,63 @@ export class Hud {
     return this.perf !== null;
   }
 
-  start(p: Performance, title: string, artist: string, place: string) {
-    this.perf = p;
+  /** @param base points of the songs before */
+  start(p: Performance, title: string, artist: string, place: string, base = 0) {
     this.lanes = DESK.filter((l) => p.chart.lanes.includes(l));
     this.lead = LEAD[p.chart.level];
     this.touch = matchMedia('(pointer: coarse)').matches;
-    this.title.textContent = title;
-    this.place.textContent = place;
-    this.opening.replaceChildren(h('b', { dir: 'auto' }, title), h('span', { dir: 'auto' }, artist));
-    this.opening.hidden = false;
-    this.opening.classList.remove('gone');
+    this.where = place;
     this.lesson = '';
     this.coach.hidden = true;
-    this.shown = 0;
-    this.score.textContent = '0';
-    this.stars.set(0);
+    this.shown = this.base = base;
+    this.banked.hidden = true;
     this.bursts.length = 0;
     this.word.at = this.missAt = this.streakAt = -9;
-    this.parts = parts(p.map);
-    this.soonText = '-';
-    p.onEvent = (e) => this.happen(e);
+    this.take(p, title);
+    this.place.textContent = place;
+    this.label.classList.remove('taking');
+    this.opening.replaceChildren(h('b', { dir: 'auto' }, title), h('span', { dir: 'auto' }, artist));
+    this.opening.classList.remove('gone');
+    this.opening.hidden = false;
     this.el.hidden = false;
     this.layout();
     this.show.director.playing = true;
   }
+  private take(p: Performance, title: string) {
+    if (this.perf) this.perf.onEvent = () => {};
+    this.perf = p;
+    this.heir = null;
+    p.onEvent = (e) => this.happen(e);
+    this.title.textContent = title;
+    this.stars.set(0);
+    this.parts = parts(p.map);
+    this.soonText = '-';
+  }
+  /** The next song of the set is on its way. */
+  coming(p: Performance, title: string) {
+    this.heir = p;
+    this.heirTitle = title;
+  }
+  /** It has taken over. The last song's stars stay up for a moment. */
+  next(p: Performance, title: string, artist: string, last: { title: string; stars: number; score: number; best: boolean }) {
+    this.base += last.score;
+    this.take(p, title);
+    // Its name goes up on the big screen just now; here it only lights up in its corner.
+    this.place.textContent = artist || this.where;
+    this.label.classList.remove('taking');
+    void this.label.offsetWidth;
+    this.label.classList.add('taking');
+    this.opening.hidden = true;
+    const r = starRow(18);
+    r.set(last.stars);
+    this.banked.replaceChildren(h('b', { dir: 'auto' }, last.title), r.el, last.best ? h('i', null, 'Your best yet') : '');
+    this.banked.hidden = false;
+    this.banked.classList.remove('gone');
+    this.bankEnd = this.now + 8;
+  }
   stop() {
     if (this.perf) this.perf.onEvent = () => {};
-    this.perf = null;
+    this.perf = this.heir = null;
     this.fingers.clear();
     this.coach.hidden = this.opening.hidden = true;
     this.el.hidden = true;
@@ -342,17 +382,23 @@ export class Hud {
     this.now += dt;
     const J = p.judge;
     // Points roll up like on a counter.
-    this.shown += (J.score - this.shown) * (1 - Math.exp(-dt * 11));
-    const s = Math.round(J.score - this.shown < 1 ? J.score : this.shown).toLocaleString('en-US');
+    const total = this.base + J.score;
+    this.shown += (total - this.shown) * (1 - Math.exp(-dt * 11));
+    const s = Math.round(total - this.shown < 1 ? total : this.shown).toLocaleString('en-US');
     if (this.score.textContent !== s) this.score.textContent = s;
     this.stars.set(progress(J.share));
-    this.line.style.transform = `scaleX(${sat(p.t / p.map.duration).toFixed(4)})`;
+    this.line.style.transform = `scaleX(${sat((p.t - p.begin) / ((p.end ?? p.map.duration) - p.begin)).toFixed(4)})`;
     const offer = J.full && !J.showing;
     if (this.bShow.hidden === offer) this.bShow.hidden = !offer;
-    this.coming(p.t);
+    this.ahead(p);
     this.teach(p);
     // The title makes way for the first notes and for the words that explain them.
     if (!this.opening.classList.contains('gone') && (p.t > -0.6 || this.lesson)) this.opening.classList.add('gone');
+    if (!this.banked.hidden && this.now > this.bankEnd) {
+      this.banked.classList.add('gone');
+      this.place.textContent = this.where;
+      if (this.now > this.bankEnd + 0.7) this.banked.hidden = true;
+    }
     this.draw(p);
   }
 
@@ -403,30 +449,30 @@ export class Hud {
   }
 
   /** What the song does next. */
-  private coming(t: number) {
-    const m = this.perf!.map;
+  private ahead({ t, map: m, end }: Performance) {
     const bar = (60 / m.bpm) * m.meter;
-    const next = this.parts.find((q) => q.start > t + 0.05 && (q.kind === 'drop' || q.kind === 'chorus') && q.start - t < bar * 8.5);
+    const next = this.parts.find((q) => q.start > t + 0.05 && (q.kind === 'drop' || q.kind === 'chorus') && q.start - t < bar * 8.5 && !(end && q.start > end - 1));
+    const count = (at: number) => {
+      const bars = Math.ceil((at - t) / bar - 0.05);
+      return bars > 1 ? `in ${bars} bars` : 'in one bar';
+    };
     let text = '';
-    if (next) {
-      const bars = Math.ceil((next.start - t) / bar - 0.05);
-      text = `${SECTION[next.kind]} in ${bars > 1 ? bars : 'one bar'}${bars > 1 ? ' bars' : ''}`;
-    } else {
+    if (next) text = `${SECTION[next.kind]} ${count(next.start)}`;
+    else if (this.heir && end && end - t < bar * 8.5) text = `${this.heirTitle} ${count(end)}`;
+    else {
       const now = this.parts.find((q) => t >= q.start && t < q.end);
       if (now) text = SECTION[now.kind];
     }
     if (text === this.soonText) return;
     this.soonText = text;
     this.soon.textContent = text;
-    this.soon.classList.toggle('hot', !!next);
+    this.soon.classList.toggle('hot', / in /.test(text));
   }
 
   private draw(p: Performance) {
     const { g, W, H, dpr, cx, y0, y1, laneW } = this;
     const n = this.lanes.length;
     const J = p.judge;
-    const map = p.map;
-    const t = p.t;
     const safe = this.show.settings.safe;
     const half = (laneW * n) / 2;
     const foot = Math.min(H, y0 + (this.tall ? H - y0 : 92));
@@ -477,23 +523,27 @@ export class Hud {
       g.fillStyle = G;
       g.fill();
     });
-    // Beats and bars roll towards you.
-    const beats = map.beats;
-    let i = lower(beats, t - 0.3);
-    for (; i < beats.length; i++) {
-      const d = (beats[i] - t) / this.lead;
-      if (d > 1) break;
-      const s = this.size(d);
-      const y = this.yAt(s);
-      if (y > foot) continue;
-      const bar = (i - map.downbeat) % map.meter === 0;
-      g.strokeStyle = `rgb(246 244 239 / ${(bar ? 0.34 : 0.12) * smooth(1, 0.7, d)})`;
-      g.lineWidth = (bar ? 2.2 : 1.2) * s;
-      g.beginPath();
-      g.moveTo(X(0, s), y);
-      g.lineTo(X(n, s), y);
-      g.stroke();
-    }
+    // Beats and bars roll towards you. In a set the beats of the next song follow right behind.
+    const heir = this.heir && this.heir.t > this.heir.begin - this.lead ? this.heir : null;
+    const lines = ({ t, map }: Performance, from: number, to: number) => {
+      const beats = map.beats;
+      for (let i = lower(beats, Math.max(from - 0.02, t - 0.3)); i < beats.length && beats[i] < to; i++) {
+        const d = (beats[i] - t) / this.lead;
+        if (d > 1) break;
+        const s = this.size(d);
+        const y = this.yAt(s);
+        if (y > foot) continue;
+        const bar = (i - map.downbeat) % map.meter === 0;
+        g.strokeStyle = `rgb(246 244 239 / ${(bar ? 0.34 : 0.12) * smooth(1, 0.7, d)})`;
+        g.lineWidth = (bar ? 2.2 : 1.2) * s;
+        g.beginPath();
+        g.moveTo(X(0, s), y);
+        g.lineTo(X(n, s), y);
+        g.stroke();
+      }
+    };
+    lines(p, p.begin, heir ? p.end! - 0.05 : 1e9);
+    if (heir) lines(heir, heir.begin, 1e9);
     f = g.createLinearGradient(0, y1, 0, y0);
     f.addColorStop(0, 'rgb(246 244 239 / 0)');
     f.addColorStop(1, 'rgb(246 244 239 / 0.24)');
@@ -515,6 +565,18 @@ export class Hud {
     }
 
     // ---------------------------------------------------------- notes, far ones first
+    if (heir) this.roll(heir, showing);
+    this.roll(p, showing);
+
+    // ---------------------------------------------------------- the desk
+    this.lanes.forEach((l, u) => this.pad(u, l, p));
+    this.flares(p);
+    this.meters(p, half, foot);
+    this.words(p);
+  }
+
+  /** All notes of one song that are in view. */
+  private roll({ judge: J, t }: Performance, showing: boolean) {
     const N = J.notes;
     let last = N.length - 1;
     const horizon = t + this.lead;
@@ -549,12 +611,6 @@ export class Hud {
       if (st === 1 || st === 2) continue;
       this.tapNote(u, o.lane, o.t - t, st === 3);
     }
-
-    // ---------------------------------------------------------- the desk
-    this.lanes.forEach((l, u) => this.pad(u, l, p));
-    this.flares(p);
-    this.meters(p, half, foot);
-    this.words(p);
   }
 
   private tapNote(u: number, lane: Lane, ahead: number, gone: boolean) {

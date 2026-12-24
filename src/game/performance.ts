@@ -22,7 +22,7 @@ const PICTURES: Record<Note['kind'], LaserKind[]> = {
 export class Performance implements Solo {
   readonly chart: Chart;
   readonly judge: Judge;
-  readonly touch: Touch = noTouch();
+  readonly touch: Touch;
   readonly end: number | null;
   /** How far presses were from the beat, in seconds, to find out whether the timing setting fits. */
   readonly offs: number[] = [];
@@ -31,6 +31,8 @@ export class Performance implements Solo {
   onDone: () => void = () => {};
   /** The latest moment of the song on screen. */
   t = 0;
+  /** Where the song began for the crowd; later than 0 when it grew out of another one. */
+  readonly begin: number;
 
   private readonly bigs: Note[];
   private pushed = 0;
@@ -43,9 +45,15 @@ export class Performance implements Solo {
   private shellsAt = -99;
   private readonly down = [false, false, false, false];
 
-  /** @param opt `bars`: how long Showtime lasts */
-  constructor(private readonly show: Show, readonly map: SongMap, opt: ChartOptions & { bars?: number }) {
+  /** The next song in the same set. The crowd is still warm, and the streak goes on. */
+  private heir: Performance | null = null;
+
+  /** @param opt `bars`: how long Showtime lasts, `begin`: where the song takes over in a mix, `after`: from whom */
+  constructor(private readonly show: Show, readonly map: SongMap, opt: ChartOptions & { bars?: number; begin?: number; after?: Performance }) {
     this.end = opt.end ?? null;
+    this.begin = opt.begin ?? 0;
+    if (opt.after) opt.after.heir = this;
+    this.touch = opt.after?.touch ?? noTouch();
     this.chart = writeChart(map, opt);
     this.judge = new Judge(this.chart, (60 / map.bpm) * map.meter, opt.bars);
     this.bigs = this.chart.notes.filter((n) => n.lane === BIG);
@@ -58,7 +66,7 @@ export class Performance implements Solo {
     // Some browsers give events the time of the last frame at best; never count that as early.
     return this.t + Math.min(0.12, Math.max(-0.12, (stamp - s.heardAt) / 1000));
   }
-  get running() {
+  get running(): boolean {
     return this.show.solo === this && this.show.phase === 'playing';
   }
 
@@ -95,11 +103,27 @@ export class Performance implements Solo {
     return this.bigs.some((n) => Math.abs(n.t - t) <= w && this.judge.state[this.chart.notes.indexOf(n)] === 0);
   }
 
-  frame(sig: Signals, dt: number) {
+  /** The notes can be seen coming while the song before is still on. */
+  soon(t: number) {
+    this.t = t;
+  }
+  /** The song before hands over the desk. */
+  private inherit(p: Performance) {
+    const a = p.judge;
+    const b = this.judge;
+    b.crowd = a.crowd;
+    b.full = a.full;
+    b.streak = b.best = a.streak;
+    if (a.showing) b.showEnd = this.t + a.showEnd - p.t;
+    this.offs.push(...p.offs);
+    p.down.forEach((d, i) => (this.down[i] = d));
+  }
+
+  frame(t: number, sig: Signals, dt: number) {
     const { touch: T, judge: J } = this;
-    // Notes roll in before the first sound.
-    this.t = sig.t - this.show.lead;
-    if (sig.playing) J.advance(sig.t);
+    // Notes roll in before the first sound, so this can be below zero.
+    this.t = t;
+    if (sig.playing) J.advance(t);
     this.react();
 
     const held = (l: Lane) => J.held(l) >= 0;
@@ -107,7 +131,7 @@ export class Performance implements Solo {
     T.beams = held(0) ? damp(T.beams, 0.72 + 0.28 * wave, 12, dt) : T.beams * Math.exp(-dt / 0.3);
     if (held(0)) this.pushed += dt * 0.7;
     T.moves += (this.pushed - T.moves) * (1 - Math.exp(-dt * 9));
-    T.strobe = held(1) ? 0.62 : sig.t < this.strobeEnd ? T.strobe : T.strobe * Math.exp(-dt / 0.05);
+    T.strobe = held(1) ? 0.62 : t < this.strobeEnd ? T.strobe : T.strobe * Math.exp(-dt / 0.05);
     T.blind = held(1) ? damp(T.blind, 0.8, 1.6, dt) : T.blind * Math.exp(-dt / 0.24);
     T.white *= Math.exp(-dt / 0.1);
     T.dip *= Math.exp(-dt / 0.22);
@@ -116,8 +140,8 @@ export class Performance implements Solo {
       l.lv = on ? damp(l.lv, SOLID[l.kind] ?? 1, 8, dt) : l.lv * Math.exp(-dt / 0.2);
     });
     // Fire that is held keeps burning.
-    if (held(3) && sig.t > this.refill) {
-      this.refill = sig.t + 0.42;
+    if (held(3) && t > this.refill) {
+      this.refill = t + 0.42;
       this.show.world.fx.trigger(this.show.world.fx.can('spark') ? 'spark' : 'co2', 'all', 0.8, 0.5);
     }
     T.show = damp(T.show, J.showing ? 1 : 0, 4, dt);
@@ -128,6 +152,7 @@ export class Performance implements Solo {
   }
 
   done() {
+    this.heir?.inherit(this);
     this.judge.advance(this.map.duration + 9);
     this.react();
     this.onDone();

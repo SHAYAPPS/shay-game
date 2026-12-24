@@ -83,7 +83,8 @@ export function ending(m: SongMap): number {
   if (m.marks?.out && m.marks.out > m.duration * 0.8) return m.marks.out;
   const S = m.sections;
   let i = S.length;
-  while (i > 1 && S[i - 1].kind === 'outro' && S[i - 1].start > m.duration * 0.55) i--;
+  const late = m.duration * (m.duration < 100 ? 0.75 : 0.55);
+  while (i > 1 && S[i - 1].kind === 'outro' && S[i - 1].start > late) i--;
   if (i < S.length) return m.bars[S[i].bar] ?? S[i].start;
   // No ending of its own: the last bar that is still music.
   const stop = lastSound(m) - 0.5;
@@ -97,16 +98,18 @@ export function entry(m: SongMap): number {
   if (m.marks?.into) return m.marks.into;
   let best = -1;
   let top = 0;
+  // Most of a short song should still be to come.
+  const latest = Math.min(42, m.duration * 0.3);
   m.sections.forEach((s, i) => {
     const t = m.bars[s.bar] ?? s.start;
-    if (!i || t < 6 || t > 42) return;
+    if (!i || t < 6 || t > latest) return;
     const v = 1.2 * (s.energy - m.sections[i - 1].energy) + (s.kind === 'drop' || s.kind === 'chorus' ? 0.4 : 0) - Math.abs(t - 17) / 40;
     if (best < 0 || v > top) [best, top] = [t, v];
   });
   if (best >= 0) return best;
   // One long stretch: let four bars or so go by.
   let b = 0;
-  while (b < m.bars.length - 1 && m.bars[b] < firstSound(m) + 7) b++;
+  while (b < m.bars.length - 1 && m.bars[b] < firstSound(m) + Math.min(7, m.duration * 0.15)) b++;
   return m.bars[b];
 }
 

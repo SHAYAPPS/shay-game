@@ -23,6 +23,7 @@ export class Performance implements Solo {
   readonly chart: Chart;
   readonly judge: Judge;
   readonly touch: Touch = noTouch();
+  readonly end: number | null;
   /** How far presses were from the beat, in seconds, to find out whether the timing setting fits. */
   readonly offs: number[] = [];
   /** For whoever draws the desk. */
@@ -42,9 +43,11 @@ export class Performance implements Solo {
   private shellsAt = -99;
   private readonly down = [false, false, false, false];
 
-  constructor(private readonly show: Show, readonly map: SongMap, opt: ChartOptions) {
+  /** @param opt `bars`: how long Showtime lasts */
+  constructor(private readonly show: Show, readonly map: SongMap, opt: ChartOptions & { bars?: number }) {
+    this.end = opt.end ?? null;
     this.chart = writeChart(map, opt);
-    this.judge = new Judge(this.chart, (60 / map.bpm) * map.meter);
+    this.judge = new Judge(this.chart, (60 / map.bpm) * map.meter, opt.bars);
     this.bigs = this.chart.notes.filter((n) => n.lane === BIG);
     this.touch.crowd = this.judge.crowd;
   }
@@ -53,7 +56,7 @@ export class Performance implements Solo {
   at(stamp: number) {
     const s = this.show;
     // Some browsers give events the time of the last frame at best; never count that as early.
-    return s.sig.t + Math.min(0.12, Math.max(-0.12, (stamp - s.heardAt) / 1000));
+    return this.t + Math.min(0.12, Math.max(-0.12, (stamp - s.heardAt) / 1000));
   }
   get running() {
     return this.show.solo === this && this.show.phase === 'playing';
@@ -94,7 +97,8 @@ export class Performance implements Solo {
 
   frame(sig: Signals, dt: number) {
     const { touch: T, judge: J } = this;
-    this.t = sig.t;
+    // Notes roll in before the first sound.
+    this.t = sig.t - this.show.lead;
     if (sig.playing) J.advance(sig.t);
     this.react();
 

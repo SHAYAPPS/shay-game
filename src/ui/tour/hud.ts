@@ -46,6 +46,9 @@ export class Hud {
   readonly el: HTMLElement;
   /** The person wants a break. */
   onPause: () => void = () => {};
+  /** What the person has already done right once; the rest comes with a few words. */
+  learnt = new Set<string>();
+  onLearnt: (lesson: string) => void = () => {};
   private perf: Performance | null = null;
   private readonly canvas = h('canvas', { 'aria-hidden': 'true' });
   private readonly g = this.canvas.getContext('2d')!;
@@ -55,6 +58,10 @@ export class Hud {
   private readonly score = h('output', { class: 'score', 'aria-live': 'off' }, '0');
   private readonly stars: StarRow = starRow();
   private readonly line = h('i', null);
+  private readonly coach = h('p', { class: 'coach', role: 'status', hidden: true });
+  private readonly opening = h('div', { class: 'opening', 'aria-hidden': 'true', hidden: true });
+  private lesson = '';
+  private lessonEnd = 0;
   private readonly bShow = h('button', { type: 'button', class: 'showtime', hidden: true }, 'Showtime', h('kbd', null, 'Space'));
 
   private lanes: Lane[] = [];
@@ -91,6 +98,8 @@ export class Hud {
       this.canvas,
       h('div', { class: 'progress' }, this.line),
       h('header', null, h('div', { class: 'song-now' }, this.title, this.place, this.soon), h('div', { class: 'tally' }, h('div', null, this.score, this.stars.el), pause)),
+      this.opening,
+      this.coach,
       this.bShow,
     );
     this.bShow.addEventListener('pointerdown', (e) => {
@@ -108,13 +117,18 @@ export class Hud {
     return this.perf !== null;
   }
 
-  start(p: Performance, title: string, place: string) {
+  start(p: Performance, title: string, artist: string, place: string) {
     this.perf = p;
     this.lanes = DESK.filter((l) => p.chart.lanes.includes(l));
     this.lead = LEAD[p.chart.level];
     this.touch = matchMedia('(pointer: coarse)').matches;
     this.title.textContent = title;
     this.place.textContent = place;
+    this.opening.replaceChildren(h('b', { dir: 'auto' }, title), h('span', { dir: 'auto' }, artist));
+    this.opening.hidden = false;
+    this.opening.classList.remove('gone');
+    this.lesson = '';
+    this.coach.hidden = true;
     this.shown = 0;
     this.score.textContent = '0';
     this.stars.set(0);
@@ -131,6 +145,7 @@ export class Hud {
     if (this.perf) this.perf.onEvent = () => {};
     this.perf = null;
     this.fingers.clear();
+    this.coach.hidden = this.opening.hidden = true;
     this.el.hidden = true;
     this.show.director.playing = false;
     this.show.director.lift = 0;
@@ -168,9 +183,10 @@ export class Hud {
     }
     if (e.button) return;
     e.preventDefault();
+    if (e.pointerType === 'touch') navigator.vibrate?.(8);
     // Anywhere above or below a button counts, so thumbs need not aim.
     const x = (e.clientX - this.cx) / this.laneW + this.lanes.length / 2;
-    if (e.clientY < this.y1 || x < -0.6 || x > this.lanes.length + 0.6) return;
+    if (e.clientY < this.y1 || (e.pointerType !== 'touch' && (x < -0.6 || x > this.lanes.length + 0.6))) return;
     const l = this.lanes[clamp(Math.floor(x), 0, this.lanes.length - 1)];
     this.canvas.setPointerCapture(e.pointerId);
     this.fingers.set(e.pointerId, l);
@@ -183,14 +199,21 @@ export class Hud {
       case 'hit':
         this.bursts.push({ lane: e.note.lane, at: now, grade: e.grade, seed: Math.floor(e.note.t * 97), big: e.note.lane === BIG });
         if (this.bursts.length > 12) this.bursts.shift();
+        this.did(e.note.lane === BIG ? 'big' : `lane${e.note.lane}`);
         this.word = { text: e.note.lane === BIG && e.grade === 'perfect' ? 'Right on it' : WORD[e.grade], note: e.grade === 'good' ? (e.off < 0 ? 'a bit early' : 'a bit late') : '', color: e.grade === 'perfect' ? '#ffffff' : e.grade === 'great' ? '#d8f3ff' : '#cfc9bd', at: now };
         break;
       case 'miss':
         this.word = { text: 'Missed', note: '', color: '#ff7b6b', at: now };
         this.missAt = now;
         break;
+      case 'held':
+        this.did('hold');
+        break;
       case 'streak':
         this.streakAt = now;
+        break;
+      case 'showtime':
+        if (e.on) this.did('showtime');
         break;
     }
   }
@@ -206,7 +229,8 @@ export class Hud {
     this.canvas.width = Math.round(W * this.dpr);
     this.canvas.height = Math.round(H * this.dpr);
     this.cx = W / 2;
-    this.laneW = this.tall ? Math.min(150, (W - 12) / Math.max(n, 2.6)) : clamp(H * 0.145, 72, 136) * (n < 3 ? 1.2 : n < 4 ? 1.08 : 1);
+    // Two thumbs hold a phone at its sides, so there the rows reach out to them.
+    this.laneW = this.tall ? Math.min(150, (W - 12) / Math.max(n, 2.6)) : this.touch ? Math.min(170, (W * 0.92) / (n + (n < 3 ? 2 : 1))) : clamp(H * 0.145, 72, 136) * (n < 3 ? 1.2 : n < 4 ? 1.08 : 1);
     this.y0 = H - (this.tall ? Math.max(118, H * 0.16) : clamp(H * 0.15, 78, 140));
     this.y1 = this.tall ? H * 0.43 : H * 0.4;
     // Lines that meet at the vanishing point: a true flat road.
@@ -326,7 +350,56 @@ export class Hud {
     const offer = J.full && !J.showing;
     if (this.bShow.hidden === offer) this.bShow.hidden = !offer;
     this.coming(p.t);
+    this.teach(p);
+    // The title makes way for the first notes and for the words that explain them.
+    if (!this.opening.classList.contains('gone') && (p.t > -0.6 || this.lesson)) this.opening.classList.add('gone');
     this.draw(p);
+  }
+
+  // ------------------------------------------------------------------ first steps
+  private did(lesson: string) {
+    if (this.learnt.has(lesson)) return;
+    this.learnt.add(lesson);
+    this.onLearnt(lesson);
+    // Leave the words up for a moment, or they vanish while being read.
+    if (this.lesson === lesson) this.lessonEnd = Math.min(this.lessonEnd, this.now + 0.7);
+  }
+  /** The first note of every kind comes with a few words. */
+  private teach(p: Performance) {
+    if (this.lesson && this.now > this.lessonEnd) {
+      this.lesson = '';
+      this.coach.hidden = true;
+    }
+    if (this.lesson) return;
+    const J = p.judge;
+    const say = (id: string, until: number, led: string, ...words: (Node | string)[]) => {
+      this.lesson = id;
+      this.lessonEnd = this.now + until;
+      this.coach.replaceChildren(...words);
+      this.coach.style.setProperty('--led', led);
+      this.coach.hidden = false;
+    };
+    const key = (k: string) => h('kbd', null, k);
+    if (J.full && !this.learnt.has('showtime')) {
+      say('showtime', 7, YELLOW, 'The crowd is boiling. ', ...(this.touch ? ['Tap “Showtime”'] : ['Press ', key('Space')]), ' for double points.');
+      return;
+    }
+    for (let i = lowerNote(J.notes, p.t); i < J.notes.length; i++) {
+      const n = J.notes[i];
+      const ahead = n.t - p.t;
+      if (ahead > this.lead) break;
+      if (ahead < 0.5 || J.state[i]) continue;
+      const until = ahead + 0.5;
+      if (n.lane === BIG) {
+        if (this.learnt.has('big')) continue;
+        return this.touch ? say('big', until, YELLOW, 'Yellow tape: tap any button when it lands.') : say('big', until, YELLOW, 'Yellow tape: press ', key('Space'), ' when it lands.');
+      }
+      const b = BUTTONS[n.lane];
+      if (!this.learnt.has(`lane${n.lane}`))
+        return this.touch ? say(`lane${n.lane}`, until, b.led, `Tap “${b.name}” when the note lands on it.`) : say(`lane${n.lane}`, until, b.led, 'Press ', key(b.key), ` for ${b.name.toLowerCase()} when the note lands.`);
+      if (n.end > n.t && !this.learnt.has('hold'))
+        return say('hold', until + n.end - n.t, b.led, 'A long one: ', ...(this.touch ? ['keep your finger down'] : ['hold ', key(b.key)]), ' until the end.');
+    }
   }
 
   /** What the song does next. */
@@ -846,6 +919,16 @@ function line(g: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y
   g.stroke();
 }
 /** First index whose value is at least `t`. */
+function lowerNote(a: { t: number }[], t: number) {
+  let lo = 0;
+  let hi = a.length;
+  while (lo < hi) {
+    const m = (lo + hi) >> 1;
+    if (a[m].t < t) lo = m + 1;
+    else hi = m;
+  }
+  return lo;
+}
 function lower(a: Float32Array, t: number) {
   let lo = 0;
   let hi = a.length;

@@ -22,9 +22,14 @@ export class Director {
   readonly keys = new Set<string>();
   /** Somebody is playing the show: steady pictures of the whole stage, with room for the notes in front. */
   playing = false;
+  /** While nothing plays: look at the stage, not at the surroundings. */
+  facing = false;
   /** Where the middle of the stage belongs, as a share of half the picture's height above its centre. */
   lift = 0;
+  /** The same sideways: positive moves the stage to the right. */
+  aside = 0;
   private lifted = 0;
+  private moved = 0;
   private punch = 0;
   private readonly pos = new THREE.Vector3(0, 9, 30);
   private readonly vel = new THREE.Vector3();
@@ -106,7 +111,7 @@ export class Director {
     const b = run.beat;
     const { style: STYLE, event: EVENT, busy, drones, detail } = site.camera;
     let len = 32;
-    let list: MoveName[] = STYLE.reveal;
+    let list: MoveName[] = this.facing ? site.camera.play : STYLE.reveal;
     if (c) {
       const peak = c.kind === 'drop' || c.kind === 'chorus';
       const m = sig.meter;
@@ -201,7 +206,10 @@ export class Director {
     }
     // Make room for the desk by tilting down, which moves the stage up in the picture.
     this.lifted = damp(this.lifted, this.lift, 3, dt);
-    if (this.lifted > 0.001) cam.rotateX(-Math.atan(this.lifted * Math.tan((cam.fov * Math.PI) / 360)));
+    const half = Math.tan((cam.fov * Math.PI) / 360);
+    if (this.lifted > 0.001) cam.rotateX(-Math.atan(this.lifted * half));
+    this.moved = damp(this.moved, this.aside, 3, dt);
+    if (Math.abs(this.moved) > 0.001) cam.rotateY(Math.atan(this.moved * half * cam.aspect));
     // Portrait phones need a wider lens to hold the stage.
     const fit = cam.aspect < 1.2 ? lerp(1.42, 1, clamp((cam.aspect - 0.45) / 0.75, 0, 1)) : 1;
     const fov = clamp(o.fov * fit * this.zoom * (1 - 0.05 * this.punch * calm), 12, 100);

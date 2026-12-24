@@ -57,6 +57,8 @@ const BUSY: Record<SectionKind, number> = { intro: 0.66, verse: 0.94, build: 1, 
 const isPeak = (k: SectionKind) => k === 'drop' || k === 'chorus';
 
 export interface ChartOptions {
+  /** The song stops here, on one last big moment. */
+  end?: number | null;
   level: Level;
   /** Which lanes the crew has gear for. */
   lanes: Lane[];
@@ -269,7 +271,13 @@ export function writeChart(map: SongMap, opt: ChartOptions): Chart {
     }
   });
 
-  return { level: opt.level, lanes, notes: tidy(notes, rules) };
+  let list = tidy(notes, rules);
+  const { end } = opt;
+  if (end) {
+    list = list.filter((n) => n.t < end - 0.3).map((n) => ({ ...n, end: Math.min(n.end, end - 0.25) }));
+    list.push({ t: end, end, lane: BIG, kind: 'drop', power: 1 });
+  }
+  return { level: opt.level, lanes, notes: list };
 
   /** Straight or swung: does this section fall into halves or into thirds? In beats. */
   function pickStep(q: Section) {
@@ -391,6 +399,24 @@ function other(lane: Lane, lanes: Lane[], busy: Lane[]): Lane {
 function pairOf(lane: Lane, lanes: Lane[]): Lane {
   const want: Lane[] = lane === 0 ? [2, 1] : lane === 1 ? [0, 3] : lane === 2 ? [0, 3] : [1, 2];
   return want.find((l) => lanes.includes(l)) ?? lanes[0];
+}
+
+/** Long recordings stop at a good moment: the end of a peak, about four minutes in at most. */
+export function cutFor(map: SongMap, most = 255): number | null {
+  if (map.duration <= most + 20) return null;
+  let best: number | null = null;
+  let top = -1;
+  const look = (t: number, v: number) => {
+    if (t < 140 || t > most) return;
+    const q = v + (0.8 * t) / most;
+    if (q > top) [top, best] = [q, t];
+  };
+  map.sections.forEach((s, i) => {
+    const was = map.sections[i - 1];
+    if (was) look(s.start, (isPeak(was.kind) ? 1 : 0) - (isPeak(s.kind) ? 0.4 : 0));
+    if (isPeak(s.kind)) for (let b = 16; b < s.bars - 4; b += 16) if (s.bar + b < map.bars.length) look(map.bars[s.bar + b], 0.75);
+  });
+  return best;
 }
 
 /** Put notes in order and make sure hands can do it. */

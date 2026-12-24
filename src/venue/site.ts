@@ -1,6 +1,7 @@
 import type * as THREE from 'three';
 import { SRC, U } from '../render/shared';
 import type { CameraPlan } from '../camera/moves';
+import type { Room as Echo } from '../audio/engine';
 import type { Rng } from '../core/math';
 import type { FocusPoint } from '../show/types';
 import type { GroupName, Kind, Optics, Rig } from './Rig';
@@ -165,7 +166,7 @@ export interface Site {
   bands: boolean;
   crowd: CrowdPlan;
   camera: CameraPlan;
-  sound: { room: 'club' | 'hall' | 'field' | 'arena' | 'stadium'; stage: P3; sky: P3 };
+  sound: { room: Echo; stage: P3; sky: P3 };
 
   build(): Built;
   hang(rig: Rig): void;

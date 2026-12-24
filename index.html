@@ -19,9 +19,10 @@ html,body{margin:0;height:100%;background:#0b0b0b;color:#f6f4ef;overflow:hidden;
 <canvas id="view" tabindex="-1" aria-label="The stadium"></canvas>
 <main id="start">
   <h1>Headliner</h1>
-  <p>Your music, played as a full stadium show. Every song is learned before it starts, so the lights, screens and pyro land on its own beat and drops.</p>
+  <p>Play the lights, the lasers and the fire by hand, on the beat of any song. Start in a cellar, win fans, buy bigger gear and fill the stadium. Or sit back and let the show run itself.</p>
   <div class="go">
-    <button type="button" id="begin" class="big">Start the show</button>
+    <button type="button" id="on-tour" class="big">Go on tour</button>
+    <button type="button" id="begin" class="big quiet">Just watch a show</button>
     <button type="button" id="bring" class="big quiet">Add your songs</button>
   </div>
   <p id="slow" hidden>This browser is drawing without your graphics card, so the show will be slow and rough. Turn on hardware acceleration in the browser settings to see it properly.</p>
@@ -31,7 +32,7 @@ html,body{margin:0;height:100%;background:#0b0b0b;color:#f6f4ef;overflow:hidden;
   </div>
 </main>
 <div id="ui"></div>
-<script>document.getElementById('begin').addEventListener('click',function(){window.early='begin'})</script>
+<script>['begin','on-tour'].forEach(function(i){document.getElementById(i).addEventListener('click',function(){window.early=i})})</script>
 <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

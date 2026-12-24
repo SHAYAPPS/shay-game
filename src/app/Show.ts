@@ -12,6 +12,7 @@ import { PALETTES } from '../show/palettes';
 import type { Overrides, Touch } from '../show/runner';
 import { quietSignals, SongReader, type Signals } from '../show/signals';
 import type { FxKind, ShowPlan } from '../show/types';
+import type { Site } from '../venue/site';
 import { World } from '../World';
 import { Audience } from './audience';
 import { Quality } from './quality';
@@ -32,7 +33,10 @@ export interface Ready {
 }
 /** Somebody plays this song by hand, instead of the show running by itself. */
 export interface Solo {
-  touch: Touch;
+  /** What the hands do; `null` lets the show run by itself. */
+  touch: Touch | null;
+  /** Stop the song here, on a big moment, instead of at its real end. */
+  end?: number | null;
   /** Before every frame, with the moment of the song people hear. */
   frame(sig: Signals, dt: number): void;
   /** The song is over. */
@@ -85,6 +89,8 @@ export class Show {
   solo: Solo | null = null;
   /** `performance.now()` at the moment `sig` describes. */
   heardAt = 0;
+  /** Seconds until the song that is about to start can be heard. */
+  lead = 0;
   /** What the person put on the main screen. */
   wall: { name: string; stop: () => void } | null = null;
 
@@ -108,6 +114,8 @@ export class Show {
   private fails = 0;
   private saveSoon = 0;
   private started = false;
+  /** The last song of the list has just been played. */
+  ended = false;
   private readonly still = quietSignals();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -166,6 +174,11 @@ export class Show {
       case 'shuffle': this.line(this.track?.id); break;
       case 'repeat': this.look(); break;
     }
+  }
+  /** Back to what the person chose for the show that runs by itself. */
+  restore() {
+    for (const k of ['colours', 'name'] as const) this.apply(k);
+    this.director.setMode(this.settings.camera, this.world.cam);
   }
   setCamera(m: CamMode) {
     if (m === this.settings.camera) this.director.setMode(m, this.world.cam);
@@ -262,6 +275,24 @@ export class Show {
     say(0.97, 'Designing the show');
     const plan = designShow(map, { seed: t.seed, art: t.colours ?? null });
     return { track: t, buffer, blob: null, map, plan, art };
+  }
+
+  /** Move everything to another venue, with a share of its places taken. */
+  visit(site: Site, share = 1) {
+    this.world.enter(site);
+    const { room, stage, sky } = site.sound;
+    this.engine.setRoom(room, stage, sky);
+    this.admit(share);
+  }
+  /** @param quick while people are still coming in */
+  admit(share: number, quick = false) {
+    this.world.crowd.admit(share, quick);
+    this.engine.guests = share > 0 ? Math.max(0.15, Math.sqrt(share)) : 0;
+  }
+
+  /** Recordings take a lot of memory: let go of all but these. */
+  keepOnly(ids: string[]) {
+    for (const id of [...this.ready.keys()]) if (!ids.includes(id)) this.ready.delete(id);
   }
 
   /** Learn newly added songs one by one while the show goes on, so each is ready when its turn comes. */
@@ -384,7 +415,7 @@ export class Show {
     return this.steps.get(id) ?? null;
   }
   /** Play one song by hand. The playlist waits until `leave`. */
-  async perform(r: Ready, solo: Solo) {
+  async perform(r: Ready, solo: Solo, wait = 0) {
     const turn = ++this.turn;
     await this.engine.wake();
     if (turn !== this.turn) return;
@@ -392,8 +423,8 @@ export class Show {
     this.retire(0.2);
     this.solo = solo;
     this.over.play = solo.touch;
-    this.world.fx.auto = false;
-    this.go(r, turn, 0);
+    this.world.fx.auto = !solo.touch;
+    this.go(r, turn, 0, wait);
   }
   /** Take the hands off the desk; the song stops, if it is still running. */
   leave(fade = 0.5) {
@@ -414,9 +445,10 @@ export class Show {
   }
 
   /** Lights up: hand the plan to everyone and start the song. */
-  private go(r: Ready, turn: number, rise: number) {
+  private go(r: Ready, turn: number, rise: number, wait = 0) {
     const { runner, fx, screens } = this.world;
     this.fails = 0;
+    this.ended = false;
     this.learning = null;
     this.track = r.track;
     this.map = r.map;
@@ -428,7 +460,7 @@ export class Show {
     deck.ended = () => turn === this.turn && this.over_();
     this.deck = deck;
     this.clock = 0;
-    this.end = r.map ? lastSound(r.map) : 0;
+    this.end = this.solo?.end ?? (r.map ? lastSound(r.map) : 0);
     if (r.map) {
       this.reader = new SongReader(r.map);
       this.ear = this.busk = null;
@@ -439,7 +471,7 @@ export class Show {
       this.reader = null;
       this.listen(r.track.seed);
     }
-    deck.play(0, rise);
+    deck.play(0, rise, wait);
     this.phase = 'playing';
     if (!this.started) this.audience.cheer(0.7);
     this.started = true;
@@ -466,9 +498,9 @@ export class Show {
     this.reader = null;
     this.ear = this.busk = null;
     if (this.solo) {
-      const { done } = this.solo;
+      const { solo } = this;
       this.leave(0);
-      return done();
+      return solo.done();
     }
     if (this.settings.repeat === 'one' && this.track) return void this.begin(this.track, 0, 2.2);
     const next = this.peek(1);
@@ -476,6 +508,7 @@ export class Show {
     if (cheer || !next) this.audience.cheer(1);
     if (!next) {
       this.turn++;
+      this.ended = true;
       this.phase = 'idle';
       this.map = null;
       this.plan = null;
@@ -514,14 +547,15 @@ export class Show {
     this.ear = this.busk = null;
   }
 
-  async toggle() {
+  /** @param wait seconds before the sound comes back */
+  async toggle(wait = 0) {
     if (this.source !== 'songs') return this.hush(true);
     if (this.phase === 'playing') {
       this.deck?.pause();
       this.phase = 'paused';
     } else if (this.phase === 'paused' && this.deck) {
       await this.engine.wake();
-      this.deck.play();
+      this.deck.play(undefined, 0, wait);
       this.phase = 'playing';
     } else if (this.phase === 'idle' && this.track) return this.play(this.track.id);
     else return;
@@ -673,7 +707,8 @@ export class Show {
       ahead = { beat: sig.beat, at: () => 0 };
     } else if (deck && this.reader) {
       const raw = deck.position();
-      if (!deck.playing) this.clock = raw;
+      this.lead = deck.lead();
+      if (!deck.playing || this.lead > 0) this.clock = raw;
       else {
         // The audio clock moves in little jumps; the show should glide.
         this.clock += ms / 1000;
@@ -690,7 +725,7 @@ export class Show {
           return deck.when(t);
         },
       };
-      sig = this.reader.read(Math.max(0, this.clock + this.settings.timing / 1000), deck.playing);
+      sig = this.reader.read(Math.max(0, this.clock + this.settings.timing / 1000), deck.playing && this.lead <= 0);
       if (deck.playing) this.mix(deck);
     }
     this.sig = sig;
@@ -707,7 +742,13 @@ export class Show {
   /** Close to the end: overlap with the next song, if that is what the person likes. */
   private mix(deck: Player) {
     if (this.solo) {
-      if (this.end && this.clock > this.end + 0.9 && this.end < deck.duration - 1) this.over_();
+      const early = this.solo.end ?? null;
+      if (early !== null && this.clock > early + 0.05) {
+        // The last chord rings out in the room.
+        this.deck = null;
+        deck.release(1.6);
+        this.over_();
+      } else if (this.end && this.clock > this.end + 0.9 && this.end < deck.duration - 1) this.over_();
       return;
     }
     const gap = this.settings.gap;

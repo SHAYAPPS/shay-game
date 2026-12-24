@@ -24,11 +24,11 @@ export class Stage {
   readonly group = new THREE.Group();
   readonly halos: HaloRing[] = [];
 
-  constructor() {
+  constructor(rings = true) {
     this.buildStructure();
     this.buildDeck();
     this.buildScreens();
-    this.buildHalos();
+    if (rings) this.buildHalos();
   }
 
   private archPath(z: number, top: number, half: number): THREE.Vector3[] {

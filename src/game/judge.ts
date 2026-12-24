@@ -88,7 +88,7 @@ export class Judge {
   readonly out: Happening[] = [];
 
   /** Seconds. */
-  private readonly bar: number;
+  private readonly long: number;
   /** A slip costs one step of the multiplier, not the whole streak. */
   private readonly gentle: boolean;
   private readonly windows: [number, number, number];
@@ -102,8 +102,9 @@ export class Judge {
   /** Points already given for the note being held, per lane. */
   private readonly given = [0, 0, 0, 0];
 
-  constructor(chart: Chart, bar: number) {
-    this.bar = bar;
+  /** @param bar length of a bar in seconds, @param bars how many of them Showtime lasts */
+  constructor(chart: Chart, bar: number, bars = 8) {
+    this.long = bar * bars;
     this.notes = chart.notes;
     this.state = new Uint8Array(chart.notes.length);
     this.windows = WINDOWS[chart.level];
@@ -214,7 +215,7 @@ export class Judge {
     this.full = false;
     this.crowd = 1;
     this.at = Math.max(this.at, t);
-    this.showEnd = t + this.bar * 8;
+    this.showEnd = t + this.long;
     this.count.showtimes++;
     this.out.push({ kind: 'showtime', on: true });
     return true;

@@ -1,4 +1,5 @@
 import type { CamMode } from '../camera/Director';
+import type { SiteId } from '../venue/site';
 import type { Tier } from './quality';
 
 export interface Settings {
@@ -27,6 +28,10 @@ export interface Settings {
   name: string;
   quality: 'auto' | Tier;
   camera: CamMode;
+  /** Where the show that runs by itself takes place. */
+  venue: SiteId;
+  /** On tour, play long songs to their very end. */
+  whole: boolean;
   list: string;
   track: string;
 }
@@ -35,5 +40,5 @@ const gentle = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced
 
 export const DEFAULTS: Settings = {
   volume: 0.85, muted: false, shuffle: false, repeat: 'all', gap: 'cheer', pyro: true, safe: gentle, calm: gentle, haze: 1, colours: 'auto', crowd: 0.55, effects: 0.55, echo: 0.3, follow: true, timing: 0,
-  name: '', quality: 'auto', camera: 'auto', list: 'house', track: '',
+  name: '', quality: 'auto', camera: 'auto', venue: 'stadium', whole: false, list: 'house', track: '',
 };

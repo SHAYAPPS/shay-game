@@ -5,14 +5,16 @@ import { KEY_NAMES } from '../audio/analysis/types';
 import type { Moment } from '../audio/live';
 import type { CamMode } from '../camera/Director';
 import { clamp } from '../core/math';
-import { dropped, type Incoming, type Playlist } from '../library/library';
+import { dropped, type Incoming, type Playlist, type Track } from '../library/library';
 import { css, inkOn, readable } from './colour';
+import type { Curtain } from './curtain';
 import { DeskPanel } from './desk';
 import { clockText, h, icon, plural, setIcon } from './dom';
 import { openMenu, showKeys } from './menu';
 import { SetList } from './setlist';
 import { SettingsPanel } from './settings';
 import { parts, SECTION, Timeline, type Part } from './timeline';
+import { freeShow } from './venues';
 
 type PanelName = 'songs' | 'desk' | 'settings';
 
@@ -30,6 +32,8 @@ const CAMS: [CamMode, string, string][] = [
 const touch = () => matchMedia('(pointer: coarse)').matches;
 
 export class Interface {
+  /** While someone else has the screen, the player controls stay away; dropped files go to them. */
+  private guest: { files: (f: Incoming[]) => void } | null = null;
   private readonly root = document.getElementById('ui')!;
   private readonly start = document.getElementById('start')!;
   private readonly setlist: SetList;
@@ -61,6 +65,7 @@ export class Interface {
   private readonly wCam = this.word('Camera', 'word-camera', null, () => this.cameras());
   private readonly wDesk = this.word('Desk', 'word-desk', 'desk', () => this.toggle('desk'));
   private readonly wSet = this.word('Settings', 'word-settings', 'settings', () => this.toggle('settings'));
+  private readonly wPlay = this.word('Play it yourself', 'word-play', null, () => this.hands());
   private readonly dock: HTMLElement;
   private readonly toasts = h('div', { class: 'toasts', role: 'status' });
   private readonly target = h('div', { class: 'catch', hidden: true }, h('div', null, h('b', null, 'Drop it here'), h('p', null, 'Songs, whole folders or M3U playlists. Each folder becomes a playlist.')));
@@ -79,11 +84,14 @@ export class Interface {
   private parts: Part[] = [];
   private partsOf: unknown = null;
 
-  constructor(private readonly show: Show, private readonly view: HTMLCanvasElement) {
+  /** Off to the tour, or one song played by hand. */
+  onTour: (song: Track | null) => void = () => {};
+
+  constructor(private readonly show: Show, private readonly view: HTMLCanvasElement, private readonly curtain: Curtain) {
     const close = () => this.toggle(null);
     this.setlist = new SetList(show, { bring: (f, into) => void this.bring(f, into), live: (k) => void this.live(k), toast: (t, a) => this.toast(t, a) });
     this.desk = new DeskPanel(show, close);
-    this.settings = new SettingsPanel(show, close, (m) => this.toast(m));
+    this.settings = new SettingsPanel(show, close, (m) => this.toast(m), () => this.guest || void freeShow(show, this.curtain));
     this.timeline = new Timeline((t) => show.seek(t));
     this.dock = h(
       'section',
@@ -93,7 +101,7 @@ export class Interface {
       this.bar,
       this.timeline.el,
       h('div', { class: 'deck' },
-        h('div', { class: 'words' }, this.wSongs, this.wCam, this.wDesk, this.wSet),
+        h('div', { class: 'words' }, this.wSongs, this.wCam, this.wDesk, this.wSet, this.wPlay),
         h('div', { class: 'moves' }, this.bShuffle, this.bPrev, this.bPlay, this.bNext, this.bRepeat),
         h('div', { class: 'end' }, this.clock, this.bMute, this.volume, this.bRec, this.bFull),
       ),
@@ -156,6 +164,17 @@ export class Interface {
     this.root.classList.remove('before');
     this.wake(9000);
   }
+  /** Hand the screen over, or take it back with `null`. */
+  lend(guest: { files: (f: Incoming[]) => void } | null) {
+    this.guest = guest;
+    if (this.open) this.toggle(null);
+    this.root.classList.toggle('away', guest !== null);
+    this.wake(6000);
+  }
+  /** The settings also belong to the tour. */
+  openSettings() {
+    this.toggle('settings');
+  }
   get waiting() {
     return this.before;
   }
@@ -180,6 +199,13 @@ export class Interface {
     this.wake();
   }
 
+  private hands() {
+    const t = this.show.track;
+    openMenu(this.wPlay, [
+      ...(t ? [{ label: `Play “${t.title}”`, note: 'Lights, lasers and pyro by hand', run: () => this.onTour(t) }] : []),
+      { label: 'Go on tour', note: 'From a small club to the stadium', run: () => this.onTour(null) },
+    ], 'Play it yourself', () => this.wake());
+  }
   private cameras() {
     this.wCam.setAttribute('aria-expanded', 'true');
     const now = this.show.settings.camera;
@@ -293,7 +319,7 @@ export class Interface {
       e.preventDefault();
       depth = 0;
       this.target.hidden = true;
-      void dropped(e.dataTransfer!).then((f) => this.bring(f, this.open === 'songs' ? this.setlist.list : null));
+      void dropped(e.dataTransfer!).then((f) => (this.guest ? this.guest.files(f) : this.bring(f, this.open === 'songs' ? this.setlist.list : null)));
     });
   }
 
@@ -343,7 +369,9 @@ export class Interface {
       if (!at.delete(e.pointerId)) return;
       gap = 0;
       if (at.size) return;
-      if (far < 9 && performance.now() - since < 400) {
+      if (this.guest && far < 9) {
+        if (this.open) this.toggle(null);
+      } else if (far < 9 && performance.now() - since < 400) {
         if (e.pointerType === 'mouse') this.wake();
         else if (this.idle) this.wake(5000);
         else if (this.open) this.toggle(null);
@@ -357,7 +385,7 @@ export class Interface {
       d.pinch(Math.exp(clamp(e.deltaY, -120, 120) * 0.0012));
       this.glance();
     }, { passive: false });
-    view.addEventListener('dblclick', () => this.fullscreen());
+    view.addEventListener('dblclick', () => this.guest || this.fullscreen());
     view.addEventListener('contextmenu', (e) => e.preventDefault());
   }
   /** Looking away from the director's shot lasts a few seconds. */
@@ -372,6 +400,10 @@ export class Interface {
     const FLY = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft', 'ShiftRight']);
     window.addEventListener('keydown', (e) => {
       const t = e.target as HTMLElement;
+      if (this.guest) {
+        if (e.key === 'Escape' && this.open) this.toggle(null);
+        return;
+      }
       if (e.ctrlKey || e.metaKey || e.altKey || t.closest?.('dialog, .menu')) return;
       const range = t.matches?.('input[type="range"]');
       if (t.matches?.('input:not([type="range"]):not([type="checkbox"]), select, textarea')) {
@@ -446,7 +478,7 @@ export class Interface {
     });
   }
 
-  private fullscreen() {
+  fullscreen() {
     if (this.before || !document.fullscreenEnabled) return;
     const no = () => this.toast('Full screen is not allowed here.');
     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
@@ -585,7 +617,7 @@ export class Interface {
       text = show.phase === 'between' ? 'Up next' : show.track?.learned ? 'Setting the stage' : 'Learning this song';
       const p = show.learning?.p ?? 0;
       note = !show.track?.learned && p > 0.02 ? `${Math.round(100 * p)}%` : '';
-    } else if (show.phase === 'idle' && !this.before) text = 'That was the last song';
+    } else if (show.ended && show.phase === 'idle' && !this.before) text = 'That was the last song';
     const key = `${text}|${note}|${hot}`;
     if (key === this.soonKey) return;
     this.soonKey = key;
@@ -602,7 +634,7 @@ export class Interface {
       this.render();
     }
     const now = performance.now();
-    if (!this.before && !this.idle) {
+    if (!this.before && !this.idle && !this.guest) {
       if (show.ear) this.timeline.feed(show.sig.playing ? 0.08 + 0.92 * show.sig.loud * (0.4 + 0.6 * show.sig.energy) : 0, this.accent || '#fff', dt);
       else this.timeline.update(show.position, dt);
       this.countdown();
@@ -633,7 +665,7 @@ export class Interface {
       // Something to see or to decide: the controls come back by themselves.
       if (show.phase === 'idle' || show.phase === 'paused' || (show.phase === 'loading' && !show.track?.learned)) this.wake();
     }
-    const busy = this.open || this.before || show.phase !== 'playing' || document.querySelector('.menu, dialog[open]');
+    const busy = this.guest || this.open || this.before || show.phase !== 'playing' || document.querySelector('.menu, dialog[open]');
     if (!busy && now > this.until + (this.inDock ? 3500 : 0)) this.hide();
   }
 }

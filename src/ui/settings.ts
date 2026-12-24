@@ -1,7 +1,9 @@
 import type { Show } from '../app/Show';
 import type { Settings } from '../app/settings';
 import { h, icon } from './dom';
+import type { SiteId } from '../venue/site';
 import { showKeys } from './menu';
+import { VENUES } from './venues';
 
 type Num = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
 type Flag = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
@@ -14,7 +16,7 @@ export class SettingsPanel {
   private readonly picture = h('small', null);
   private readonly wallNote = h('small', null);
 
-  constructor(private readonly show: Show, close: () => void, toast: (m: string) => void) {
+  constructor(private readonly show: Show, close: () => void, toast: (m: string) => void, move: () => void) {
     const s = show.settings;
     let n = 0;
     const row = (label: string, note: string | HTMLElement | null, control: HTMLElement) => {
@@ -46,6 +48,12 @@ export class SettingsPanel {
       this.sync.push(() => (i.value = String(show.settings[k])));
       return i;
     };
+    const venues = h('select', { id: 'set-venue' }, VENUES.map(([v, l]) => h('option', { value: v }, l)));
+    venues.addEventListener('change', () => {
+      show.set('venue', venues.value as SiteId);
+      move();
+    });
+    this.sync.push(() => (venues.value = show.settings.venue));
     const name = h('input', { type: 'text', id: 'set-name', maxlength: '28', placeholder: 'Headliner', autocomplete: 'off' });
     name.value = s.name;
     name.addEventListener('input', () => show.set('name', name.value));
@@ -70,15 +78,17 @@ export class SettingsPanel {
       row('Reduce flashing', 'No strobes or sudden white', flag('safe')),
       row('Steady camera', 'Slower and fewer cuts', flag('calm')),
       h('h4', null, 'Show'),
+      row('Venue', 'For the show that runs by itself', venues),
       row('Pyro', 'Flames, sparks and fireworks', flag('pyro')),
       row('Haze', null, slide('haze', 0.35, 1.8, 0.05)),
       row('Between songs', null, choose('gap', [['cheer', 'Crowd cheers'], ['none', 'Straight on'], ['mix', 'Blend together']])),
       row('Name on the screens', null, name),
       h('div', { class: 'row' }, h('span', null, 'Your own screen', this.wallNote), h('div', { class: 'pair' }, off, on)),
+      row('Whole songs on tour', 'Otherwise long songs end after four minutes', flag('whole')),
       h('h4', null, 'Sound'),
       row('Crowd', null, slide('crowd', 0, 1, 0.01)),
       row('Pyro and effects', null, slide('effects', 0, 1, 0.01)),
-      row('Stadium echo', null, slide('echo', 0, 1, 0.01)),
+      row('Echo', null, slide('echo', 0, 1, 0.01)),
       row('Distance', 'Far cameras sound far away', flag('follow')),
       row('Light timing', 'Move the lights earlier or later, for wireless speakers', slide('timing', -200, 200, 10)),
       h('h4', null, 'Picture'),

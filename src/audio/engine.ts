@@ -10,8 +10,10 @@ export interface Player {
   position(): number;
   /** The audio-clock time at which a moment of the recording will be played, for scheduling sounds on the beat. */
   when(t: number): number;
-  /** `rise` fades in over that many seconds. */
-  play(from?: number, rise?: number): void;
+  /** `rise` fades in over that many seconds; `wait` seconds pass before the sound begins. */
+  play(from?: number, rise?: number, wait?: number): void;
+  /** Seconds until the sound begins. */
+  lead(): number;
   pause(): void;
   seek(t: number): void;
   /** Fade out and let go of the recording. */
@@ -45,7 +47,10 @@ class BufferPlayer implements Player {
   when(t: number) {
     return this.t0 + (t - this.at);
   }
-  play(from = this.at, rise = 0) {
+  lead() {
+    return this.playing ? Math.max(0, this.t0 - this.e.heard()) : 0;
+  }
+  play(from = this.at, rise = 0, wait = 0) {
     if (!this.buffer) return;
     this.halt();
     const c = this.e.ctx;
@@ -54,7 +59,7 @@ class BufferPlayer implements Player {
     s.buffer = this.buffer;
     s.connect(env).connect(this.bus);
     const at = clamp(from, 0, Math.max(0, this.duration - 0.05));
-    const t = c.currentTime + 0.025;
+    const t = c.currentTime + 0.025 + wait;
     env.gain.setValueAtTime(0, t);
     env.gain.linearRampToValueAtTime(1, t + (rise || (at > 0.05 ? CLICK : 0.001)));
     s.onended = () => {
@@ -128,6 +133,9 @@ class StreamPlayer implements Player {
   when(t: number) {
     return this.e.ctx.currentTime + (t - this.el.currentTime);
   }
+  lead() {
+    return 0;
+  }
   play(from?: number) {
     if (from !== undefined && Math.abs(from - this.el.currentTime) > 0.05) this.el.currentTime = from;
     this.el.play().catch(() => {});
@@ -156,8 +164,18 @@ class StreamPlayer implements Player {
 /** How long a recording may be before it is streamed instead of learned in full. */
 export const LEARN_LIMIT = 15 * 60;
 
-const STAGE = [0, 8, -40] as const;
-const SKY = [0, 105, -150] as const;
+export type Room = 'club' | 'hall' | 'field' | 'arena' | 'stadium';
+/**
+ * What each place sounds like: length of the echo in seconds, time before it starts, how fast it dies,
+ * how much of it there is, how dark it is, a slap off a far wall (time, strength), and how big a crowd is.
+ */
+const ROOMS: Record<Room, { len: number; wait: number; tau: number; wet: number; dark: number; slap: [number, number]; crowd: number }> = {
+  club: { len: 0.7, wait: 0.006, tau: 0.13, wet: 0.7, dark: 0.45, slap: [0.024, 0.5], crowd: 0.35 },
+  hall: { len: 1.9, wait: 0.02, tau: 0.36, wet: 0.95, dark: 0.3, slap: [0.09, 0.3], crowd: 0.6 },
+  field: { len: 0.9, wait: 0.06, tau: 0.14, wet: 0.55, dark: 0.16, slap: [0.21, 0.4], crowd: 0.85 },
+  arena: { len: 2.9, wait: 0.034, tau: 0.55, wet: 1.05, dark: 0.2, slap: [0.17, 0.35], crowd: 0.92 },
+  stadium: { len: 2.6, wait: 0.045, tau: 0.42, wet: 1, dark: 0.12, slap: [0.31, 0.39], crowd: 1 },
+};
 
 /** The sound system: the song, the room it plays in, the crowd and the pyro. */
 export class Engine {
@@ -187,6 +205,11 @@ export class Engine {
   private roar: GainNode | null = null;
   private listener: [number, number, number] = [0, 8, 20];
   private busy = 0;
+  private readonly room: ConvolverNode;
+  private readonly rooms = new Map<Room, AudioBuffer>();
+  private kind: Room = 'stadium';
+  private stage: readonly [number, number, number] = [0, 8, -40];
+  private sky: readonly [number, number, number] = [0, 105, -150];
 
   constructor() {
     const c = (this.ctx = new AudioContext({ latencyHint: 'interactive' }));
@@ -208,9 +231,9 @@ export class Engine {
     this.people = gain(0);
     this.pyro = gain(0);
     this.master = gain(0);
-    const room = c.createConvolver();
+    const room = (this.room = c.createConvolver());
     room.normalize = true;
-    room.buffer = this.makeRoom();
+    this.rooms.set(this.kind, (room.buffer = this.makeRoom(this.kind)));
     // Keep the bass out of the echo, or the low end turns to mud.
     const low = c.createBiquadFilter();
     low.type = 'highpass';
@@ -235,24 +258,37 @@ export class Engine {
     this.apply();
   }
 
-  /** Two and a half seconds of open-air stadium: a slap off the far stand, then a dark tail. */
-  private makeRoom() {
+  /** The echo of a place, made of dark noise and a slap off the far wall. */
+  private makeRoom(kind: Room) {
     const c = this.ctx;
-    const n = Math.round(c.sampleRate * 2.6);
+    const R = ROOMS[kind];
+    const n = Math.round(c.sampleRate * R.len);
     const b = c.createBuffer(2, n, c.sampleRate);
+    const width = kind === 'club' ? 0.006 : 0.05;
     for (let ch = 0; ch < 2; ch++) {
       const d = b.getChannelData(ch);
       let lp = 0;
       for (let i = 0; i < n; i++) {
         const t = i / c.sampleRate;
-        const on = t < 0.045 ? 0 : 1;
-        const e = Math.exp(-t / 0.42) * 0.9 + 0.35 * Math.exp(-(((t - 0.31) / 0.05) ** 2));
-        const k = 0.12 + 0.4 * Math.exp(-t / 0.35);
+        const on = t < R.wait ? 0 : 1;
+        const e = Math.exp(-t / R.tau) * 0.9 + R.slap[1] * 0.9 * Math.exp(-(((t - R.slap[0]) / width) ** 2));
+        const k = R.dark + 0.4 * Math.exp(-t / 0.35);
         lp += ((Math.random() * 2 - 1) * e * on - lp) * k;
         d[i] = lp;
       }
     }
     return b;
+  }
+  /** Move the sound system to another venue. */
+  setRoom(kind: Room, stage: readonly [number, number, number], sky: readonly [number, number, number]) {
+    this.stage = stage;
+    this.sky = sky;
+    if (kind === this.kind && this.room.buffer) return;
+    this.kind = kind;
+    let b = this.rooms.get(kind);
+    if (!b) this.rooms.set(kind, (b = this.makeRoom(kind)));
+    this.room.buffer = b;
+    this.apply();
   }
 
   /** Must be called from a click or key press the first time. */
@@ -302,7 +338,7 @@ export class Engine {
     this.glide(this.master.gain, this.mute ? 0 : curve(this.vol) * 1.15);
     this.glide(this.people.gain, curve(this.crowdVol) * 1.3);
     this.glide(this.pyro.gain, curve(this.fxVol) * 1.1);
-    this.glide(this.wet.gain, this.echo * 0.9);
+    this.glide(this.wet.gain, this.echo * 0.9 * ROOMS[this.kind].wet);
   }
   set volume(v: number) {
     this.vol = sat(v);
@@ -331,11 +367,11 @@ export class Engine {
    */
   place(x: number, y: number, z: number, follow: boolean) {
     this.listener = [x, y, z];
-    const d = Math.hypot(x - STAGE[0], y - STAGE[1], z - STAGE[2]);
+    const d = Math.hypot(x - this.stage[0], y - this.stage[1], z - this.stage[2]);
     const far = follow ? sat((d - 95) / 210) : 0;
     this.glide(this.air.frequency, 20000 * (1 - far) ** 2.2 + 900, 0.25);
     this.glide(this.dry.gain, 1 - 0.55 * far, 0.25);
-    this.glide(this.wet.gain, this.echo * 0.9 + far * 0.5, 0.25);
+    this.glide(this.wet.gain, this.echo * 0.9 * ROOMS[this.kind].wet + far * 0.5, 0.25);
   }
 
   // ------------------------------------------------------------------ crowd and pyro
@@ -379,8 +415,9 @@ export class Engine {
   /** How loud the audience is, 0..1: chatting, and roaring. */
   crowd(murmur: number, roar: number) {
     if (!this.murmur || !this.roar) return;
-    this.glide(this.murmur.gain, murmur * 0.5, 0.5);
-    this.glide(this.roar.gain, roar * 0.62, 0.35);
+    const n = ROOMS[this.kind].crowd;
+    this.glide(this.murmur.gain, murmur * 0.5 * this.guests * (0.55 + 0.45 * n), 0.5);
+    this.glide(this.roar.gain, roar * 0.62 * this.guests * (0.4 + 0.6 * n), 0.35);
   }
 
   /** One of the recorded sounds, once. `at` is audio-clock time. */
@@ -402,9 +439,15 @@ export class Engine {
     node.connect(bus === 'people' ? this.people : this.pyro);
     s.start(Math.max(c.currentTime, at), from, len);
   }
+  /** How full the place is, 0..1: nobody cheers in an empty room. */
+  guests = 1;
   cheer(size: number) {
-    const pick: ArenaSound = size > 0.8 ? 'cheer1' : size > 0.45 ? 'cheer2' : 'cheer3';
-    this.play(pick, 0.45 + 0.55 * size, 0, 0.94 + Math.random() * 0.12, 'people');
+    if (this.guests <= 0) return;
+    // A few hundred people sound brighter and closer than fifty thousand.
+    const n = ROOMS[this.kind].crowd * (0.4 + 0.6 * this.guests);
+    const q = size * (0.45 + 0.55 * n);
+    const pick: ArenaSound = q > 0.75 ? 'cheer1' : q > 0.4 ? 'cheer2' : 'cheer3';
+    this.play(pick, 0.4 + 0.6 * q, 0, 1.1 - 0.16 * n + Math.random() * 0.1, 'people');
   }
 
   /** Sound for an effect that has just been fired. Sound is slow: far-off shells are seen before they are heard. */
@@ -416,7 +459,7 @@ export class Engine {
       const d = Math.hypot(this.listener[0] - p[0], this.listener[1] - p[1], this.listener[2] - p[2]);
       return { late: d / 343, near: crowded * clamp(1.25 / (1 + d / 85), 0.16, 1.1) };
     };
-    const s = from(STAGE);
+    const s = from(this.stage);
     const now = this.ctx.currentTime;
     const at = now + s.late;
     const v = s.near * (0.55 + 0.45 * power);
@@ -433,7 +476,7 @@ export class Engine {
       case 'streamer': return this.play('confetti', v * 0.8, at, r());
       case 'comet': return this.play('comet', v * 0.6, at, r());
       case 'firework': {
-        const k = from(SKY);
+        const k = from(this.sky);
         this.play('lift', v * 0.4, at, r());
         for (let i = 0; i < 3; i++) this.play('boom', k.near * (i ? 0.7 : 1.15), now + 1.5 + k.late + i * (0.09 + Math.random() * 0.16), 0.8 + Math.random() * 0.4, 'pyro', Math.random() * 1.4 - 0.7);
         if (Math.random() < 0.7) this.play('crackle', k.near * 0.55, now + 2.1 + k.late, r());

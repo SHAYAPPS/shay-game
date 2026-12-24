@@ -28,6 +28,8 @@ export interface Track {
   art?: Blob;
   colours?: Palette | null;
   learned?: Learned;
+  /** What is known about songs that come with the page before they are learned. */
+  hint?: Pick<Learned, 'bpm' | 'drops' | 'style'>;
   /** Which version of the show it gets. */
   seed: number;
 }
@@ -52,12 +54,14 @@ export interface Imported {
   fleeting: number;
 }
 
-const demo = (id: string, title: string, duration: number, seed: number): Track => ({ id: `demo-${id}`, title, artist: 'The House Band', album: 'Headliner', duration, url: `music/${id}.mp3`, seed });
+const demo = (id: string, title: string, duration: number, seed: number, bpm: number, drops: number, style: string): Track => ({
+  id: `demo-${id}`, title, artist: 'The House Band', album: 'Headliner', duration, url: `music/${id}.mp3`, seed, hint: { bpm, drops, style },
+});
 export const DEMOS: Track[] = [
-  demo('afterglow', 'Afterglow', 213.8, 220),
-  demo('neon-avenue', 'Neon Avenue', 188.2, 407),
-  demo('hold-the-light', 'Hold the Light', 187.1, 786),
-  demo('breaker', 'Breaker', 175.3, 883),
+  demo('afterglow', 'Afterglow', 213.8, 220, 128, 2, 'electronic'),
+  demo('neon-avenue', 'Neon Avenue', 188.2, 407, 104, 3, 'electronic'),
+  demo('hold-the-light', 'Hold the Light', 187.1, 786, 74, 2, 'ballad'),
+  demo('breaker', 'Breaker', 175.3, 883, 174, 2, 'electronic'),
 ];
 const HOUSE: Playlist = { id: 'house', name: 'House band', tracks: DEMOS.map((t) => t.id), fixed: true };
 export const MY_SONGS = 'mine';

@@ -1,31 +1,39 @@
 import { Show } from './app/Show';
+import { Curtain } from './ui/curtain';
 import { h } from './ui/dom';
 import { Interface } from './ui/Interface';
+import { Tour } from './ui/tour/Tour';
+import { freeRoom, freeShow } from './ui/venues';
 
 const view = document.getElementById('view') as HTMLCanvasElement;
 const bBegin = document.getElementById('begin') as HTMLButtonElement;
+const bTour = document.getElementById('on-tour') as HTMLButtonElement;
 const bBring = document.getElementById('bring') as HTMLButtonElement;
 const soft = document.getElementById('soft') as HTMLInputElement;
 
 let show: Show | null = null;
 let ui: Interface | null = null;
+let tour: Tour | null = null;
 let ready = false;
 /** Pressed before the stage was ready. */
-let wanted = false;
+let wanted: HTMLButtonElement | null = null;
 
-const busy = (on: boolean) => {
-  bBegin.setAttribute('aria-busy', String(on));
-  bBegin.textContent = on ? 'Setting the stage…' : 'Start the show';
+const words = new Map([bBegin, bTour].map((b) => [b, b.textContent]));
+const busy = (b: HTMLButtonElement, on: boolean) => {
+  b.setAttribute('aria-busy', String(on));
+  b.textContent = on ? 'Setting the stage…' : words.get(b)!;
 };
 
-async function begin() {
+async function press(b: HTMLButtonElement) {
   void show?.engine.wake();
   if (!ready) {
-    wanted = true;
-    busy(true);
+    if (wanted) busy(wanted, false);
+    wanted = b;
+    busy(b, true);
     return;
   }
-  busy(false);
+  busy(b, false);
+  if (b === bTour) return tour!.enter();
   ui!.begin();
   const t = show!.track;
   if (t) await show!.play(t.id, show!.listId);
@@ -49,12 +57,15 @@ async function boot() {
     return;
   }
   const s = show;
-  Object.assign(window, { headliner: s });
   view.addEventListener('webglcontextlost', (e) => {
     e.preventDefault();
     stop('The graphics card stopped', 'The browser took the 3D graphics away from this page, usually because the computer was low on memory. Your songs are safe.');
   });
-  ui = new Interface(s, view);
+  const curtain = new Curtain(s.world, freeRoom('stadium'));
+  ui = new Interface(s, view, curtain);
+  tour = new Tour(s, ui, curtain);
+  Object.assign(window, { headliner: s, tour });
+  ui.onTour = (t) => void (t ? tour!.playOne(t) : tour!.enter());
   const slow = document.getElementById('slow');
   if (slow) slow.hidden = !s.quality.software;
   const size = () => s.quality.resize(window.innerWidth, window.innerHeight);
@@ -62,6 +73,12 @@ async function boot() {
 
   const fonts = ['900 80px "Sofia Sans Extra Condensed Variable"', '800 40px "Sofia Sans Extra Condensed Variable"', '600 16px "Sofia Sans Variable"'];
   await Promise.all([s.open(), Promise.race([Promise.all(fonts.map((f) => document.fonts.load(f))), new Promise((r) => setTimeout(r, 3000))])]);
+  await tour.open();
+  if (tour.begun) {
+    words.set(bTour, 'Continue the tour');
+    if (!wanted) bTour.textContent = 'Continue the tour';
+  }
+  if (s.settings.venue !== 'stadium') await freeShow(s, curtain);
   soft.checked = s.settings.safe;
   soft.onchange = () => s.set('safe', soft.checked);
   s.world.screens.redrawText();
@@ -76,6 +93,7 @@ async function boot() {
     last = now;
     s.frame(ms);
     ui!.tick(Math.min(0.1, ms / 1000));
+    tour!.tick(Math.min(0.1, ms / 1000));
     if (first) {
       first = false;
       view.classList.add('on');
@@ -86,19 +104,21 @@ async function boot() {
   s.engine.loadArena('sound/arena.mp3').catch((e) => console.warn('No crowd or pyro sound:', e));
   s.warmUp();
   ready = true;
-  if (wanted) {
+  const b = wanted as HTMLButtonElement | null;
+  if (b) {
     // Some browsers only allow sound straight from a click. Then the button simply comes back.
     const ok = s.engine.awake || (await Promise.race([s.engine.wake().then(() => s.engine.awake), new Promise<boolean>((r) => setTimeout(() => r(false), 500))]));
-    if (ok) await begin();
-    else busy(false);
+    if (ok || b === bTour) await press(b);
+    else busy(b, false);
   }
 }
 
-bBegin.onclick = () => void begin();
+bBegin.onclick = () => void press(bBegin);
+bTour.onclick = () => void press(bTour);
 bBring.onclick = () => {
   void show?.engine.wake();
   ui?.browse();
 };
 const early = (window as { early?: string }).early;
 void boot();
-if (early === 'begin') void begin();
+if (early) void press(early === 'begin' ? bBegin : bTour);

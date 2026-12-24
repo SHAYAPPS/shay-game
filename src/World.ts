@@ -50,6 +50,10 @@ export class World {
   private spb = 0.5;
   /** House lights: up before the show, down while it plays. */
   house = 1;
+  /** Keep them down between two songs. */
+  dark = false;
+  /** The curtain is down: do not draw. */
+  hold = false;
   time = 0;
   private readonly places = new Map<string, Place>();
   private readonly crowds = new Map<string, Crowd>();
@@ -139,7 +143,8 @@ export class World {
     this.time += dt;
     U.uTime.value = this.time;
     U.uWind.value.set(this.time * 0.004, this.time * 0.001, this.time * 0.003);
-    this.house = damp(this.house, sig.playing ? 0 : 1, sig.playing ? 1.6 : 0.8, dt);
+    const down = sig.playing || this.dark;
+    this.house = damp(this.house, down ? 0 : 1, down ? 1.6 : 0.8, dt);
     this.place.built.tick?.(this.time, dt);
     this.runner.update(sig, dt, o);
     U.uBeat.value = this.runner.beat;
@@ -162,6 +167,7 @@ export class World {
   }
 
   draw(dt: number) {
+    if (this.hold) return;
     const { cam, pipe, beams, rays, gobos, map, flares } = this;
     pipe.syncCamera(cam);
     beams.begin();

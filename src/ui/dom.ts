@@ -49,6 +49,8 @@ const ICONS = {
   search: S('M10.8 5a5.8 5.8 0 1 0 0 11.6 5.8 5.8 0 0 0 0-11.6zM15.2 15.2 20 20'),
   check: S('M5 12.5l4.6 4.6L19 7.5'),
   again: S('M19.5 12a7.5 7.5 0 1 1-2.3-5.4M19.8 3.8v4.4h-4.4'),
+  back: S('M14.5 5.5 8 12l6.5 6.5'),
+  lock: S('M6.5 11h11v8.5h-11zM9 11V8a3 3 0 0 1 6 0v3'),
 };
 export type IconName = keyof typeof ICONS;
 export function icon(name: IconName, size = 24): SVGSVGElement {

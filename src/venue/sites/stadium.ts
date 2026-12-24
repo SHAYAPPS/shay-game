@@ -5,7 +5,7 @@ import {
   ARCH, BOWL, BSTAGE, bowlAt, bowlLength, castBeam, CATWALK, crowdAllowed, DECK, DELAY, DJ, HALO, IMAG, LADDER, LMAP, RISER1, RISER2, ROOF_TRUSS, surfaceY,
 } from '../layout';
 import type { GroupName, Kind, Rig } from '../Rig';
-import { rowOf, type CrowdPlan, type Site, type Spot } from '../site';
+import { GEAR, rowOf, type Built, type CrowdPlan, type GearId, type Kit, type Site, type Spot } from '../site';
 import { archY, ladderTop, ladderX, ladderZ, Stage } from '../Stage';
 import { Stadium } from '../Stadium';
 
@@ -86,11 +86,11 @@ const FIXED: CameraPlan['fixed'] = {
   sky: () => frame(-78, 118, 128, 0, 2, -16, 50, 0.02),
 };
 
-function hang(rig: Rig) {
+function hang(rig: Rig, has: (g: GearId) => boolean = () => true) {
   const UP: [number, number, number] = [0, 1, 0];
   const DN: [number, number, number] = [0, -1, 0];
 
-  HALO.r.forEach((r, k) => {
+  if (has('halos')) HALO.r.forEach((r, k) => {
     const n = HALO.n[k];
     for (let i = 0; i < n; i++) {
       const a = ((i + 0.5) / n) * Math.PI * 2;
@@ -162,13 +162,13 @@ function hang(rig: Rig) {
     f.col = i;
   }
 
-  for (let i = 0; i < 16; i++) {
+  if (has('skybeams')) for (let i = 0; i < 16; i++) {
     const u = (i - 7.5) / 7.5;
     const f = rig.add('sky', 'sky', u * 62, 1.9, -74 - 12 * (1 - u * u), UP, u, 0, 0.5);
     f.col = i;
   }
   const Lr = bowlLength(BOWL.roof.d1 - 3);
-  for (let i = 0; i < 14; i++) {
+  if (has('skybeams')) for (let i = 0; i < 14; i++) {
     const s = ((i + 0.5) / 14) * Lr;
     const b = bowlAt(s, BOWL.roof.d1 - 3);
     const f = rig.add('sky', 'sky', b.x, BOWL.roof.y1 + 2, b.z, UP, clamp(b.x / 110, -1, 1), 1, 0.5);
@@ -226,7 +226,7 @@ function hang(rig: Rig) {
   for (const [x, z] of [[-24, 77], [24, 77], [-58, 44], [58, 44]]) rig.add('follow', 'follow', x, 54, z, DN, Math.sign(x), 0, 0.35);
 
   // Strobe and blinder panels.
-  for (const s of [-1, 1])
+  if (has('strobes')) for (const s of [-1, 1])
     for (let k = 0; k < LADDER.count; k++) {
       const top = ladderTop(k) - 0.6;
       for (let r = 0; r < 4; r++) {
@@ -309,7 +309,7 @@ for (let i = 0; i < 8; i++) {
   runway.push({ x: BSTAGE.x + Math.cos(a) * (BSTAGE.r - 0.35), y: BSTAGE.y + 0.2, z: BSTAGE.z + Math.sin(a) * (BSTAGE.r - 0.35), u: Math.cos(a) });
 }
 
-/** The big one: 53,309 people around a stage as wide as the pitch. */
+/** The big one: 53,309 people around a stage as wide as the pitch. The free show uses all of it. */
 export const stadium: Site = {
   id: 'stadium',
   key: 'stadium',
@@ -404,11 +404,46 @@ export const stadium: Site = {
     hi: [320, 220, 340],
   },
   sound: { room: 'stadium', stage: [0, 8, -40], sky: [0, 105, -150] },
-  build() {
-    const stage = new Stage();
-    const group = new THREE.Group();
-    group.add(new Stadium().group, stage.group);
-    return { group, feed: [stage.group], halos: stage.halos, updateHalos: () => stage.updateHalos() };
-  },
+  build: () => build(true),
   hang,
 };
+
+function build(rings: boolean): Built {
+  const stage = new Stage(rings);
+  const group = new THREE.Group();
+  group.add(new Stadium().group, stage.group);
+  return { group, feed: [stage.group], halos: stage.halos, updateHalos: () => stage.updateHalos() };
+}
+
+/** The same place with only what a touring crew owns. Walls, trusses and side screens belong to the stadium. */
+export function stadiumWith({ kit }: { kit: Kit }): Site {
+  const has = (g: GearId) => kit.has(g);
+  if (GEAR.every(has)) return stadium;
+  const F = stadium.fx;
+  const rings = has('halos');
+  return {
+    ...stadium,
+    key: rings ? 'stadium' : 'stadium without rings',
+    dancers: { ...stadium.dancers, n: has('dancers2') ? 10 : has('dancers') ? 6 : 0 },
+    fx: {
+      ...F,
+      flames: has('flames') ? F.flames : [],
+      flamesUp: has('flames') ? F.flamesUp : [],
+      co2: has('co2') ? F.co2 : [],
+      sparks: has('sparks') ? F.sparks : [],
+      runway: has('sparks') ? F.runway : [],
+      fall: has('sparks') ? F.fall : null,
+      balls: has('fireballs') ? F.balls : [],
+      comets: has('fireworks') ? F.comets : [],
+      shells: has('fireworks') ? F.shells : null,
+      guns: has('confetti') ? F.guns : [],
+    },
+    lasers: { ...stadium.lasers, gain: has('lasers') ? (has('lasers2') ? 1 : 0.72) : 0 },
+    ball: has('ball') ? stadium.ball : null,
+    drones: has('drones') ? stadium.drones : null,
+    bands: has('wrist'),
+    camera: { ...stadium.camera, drones: has('drones') ? stadium.camera.drones : [], detail: has('dancers') ? stadium.camera.detail : ['djSide', 'faces'] },
+    build: () => build(rings),
+    hang: (rig) => hang(rig, has),
+  };
+}

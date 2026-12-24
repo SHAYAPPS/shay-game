@@ -438,7 +438,7 @@ function tidy(notes: Note[], r: Rules): Note[] {
   const out: Note[] = [];
   // Nothing crowds a big moment, and what lies too close together loses its weaker half.
   const bigs = notes.filter((n) => n.lane === BIG).map((n) => n.t);
-  const near = r.gap * 0.86;
+  const near = Math.max(0.094, r.gap * 0.86);
   const crowded = (n: Note) => n.lane !== BIG && bigs.some((b) => Math.abs(b - n.t) < near);
   for (const n of notes) {
     if (n.t < free[n.lane] || crowded(n)) continue;

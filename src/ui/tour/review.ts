@@ -104,7 +104,7 @@ export function credits(s: TourState, songs: { track: Track; plays: number }[], 
   const roll = h(
     'div',
     { class: 'roll' },
-    h('h1', { class: 'fit', dir: 'auto', style: fit(s.artist, Math.min(900, innerWidth * 0.86), 230) }, s.artist),
+    h('h1', { class: 'fit', dir: 'auto', style: fit(s.artist, Math.min(900, innerWidth * 0.86), Math.min(230, innerHeight * 0.34)) }, s.artist),
     h('p', { class: 'say' }, `${num(GIGS[GIGS.length - 1].places)} people, and not one empty place.`),
     h('h2', null, 'The tour'),
     h('ul', null, GIGS.filter((g) => s.gigs[g.id]).map((g) => { const r = starRow(20); r.set(s.gigs[g.id].stars); return h('li', null, h('span', { dir: 'auto' }, `${cityOf(s, g)}, ${g.venue}`), r.el); })),
@@ -113,5 +113,5 @@ export function credits(s: TourState, songs: { track: Track; plays: number }[], 
     h('p', { class: 'say' }, `${plural(shows, 'show')}, ${plural(many, 'song')}, ${num(points)} points and ${totalStars(s)} of ${mostStars} stars.`),
     h('p', { class: 'thanks' }, 'Thank you for playing.'),
   );
-  return h('section', { class: 'credits', 'aria-label': 'The end' }, roll, h('button', { type: 'button', class: 'soft', id: 'credits-out', onclick: out }, icon('back', 20), 'Back to the tour'));
+  return h('section', { class: 'credits', 'aria-label': 'The end' }, h('div', { class: 'reel' }, roll), h('button', { type: 'button', class: 'soft', id: 'credits-out', onclick: out }, icon('back', 20), 'Back to the tour'));
 }

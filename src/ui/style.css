@@ -14,7 +14,7 @@
   --ink: #f6f4ef;
   --ink2: rgb(246 244 239 / 0.74);
   --line: rgb(246 244 239 / 0.17);
-  --pane: rgb(23 22 21 / 0.95);
+  --pane: #171615;
   --press: rgb(246 244 239 / 0.13);
   /* Follows the colours the rig is using. */
   --accent: #9ed8ff;
@@ -231,8 +231,8 @@ dialog dd { margin: 0; color: var(--ink2); }
   .deck { grid-template-columns: 1fr auto; row-gap: 2px; }
   .moves { grid-area: 1 / 1; justify-self: start; margin-left: -10px; }
   .end { grid-area: 1 / 2; }
-  .words { grid-area: 2 / 1 / auto / span 2; justify-content: space-between; margin: 0 -10px; }
-  .word { flex: 1; }
+  .words { grid-area: 2 / 1 / auto / span 2; justify-content: space-between; gap: 0; margin: 0 -10px; }
+  .word { flex: 1 1 auto; white-space: nowrap; }
   .clock { margin-right: 6px; }
   .timeline { height: 72px; }
 }
@@ -276,6 +276,14 @@ dialog dd { margin: 0; color: var(--ink2); }
   .paper, .pane { max-height: calc(100% - 24px); top: 12px; bottom: auto; z-index: 3; }
   #start { padding-top: 12px; }
   #start h1 { font-size: 92px; }
+}
+@media (max-height: 400px) {
+  #start { padding-bottom: 14px; }
+  #start h1 { font-size: 76px; }
+  #start p { margin-top: 14px; font-size: 16px; }
+  #start .go { margin-top: 18px; gap: 8px; }
+  #start .big { flex: 0 1 auto; min-height: 48px; padding: 0 18px; font-size: 17px; }
+  #start .notice { margin-top: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01s !important; animation-duration: 0.01s !important; }

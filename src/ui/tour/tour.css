@@ -299,10 +299,22 @@ kbd { font-family: var(--text); }
   .tonight.long .levels { margin-top: 14px; }
   .tonight.long .levels + .how { display: none; }
 }
+/* A low window, like a page inside another one. */
+@media (max-height: 700px) and (min-height: 521px) and (min-width: 621px) {
+  .tonight, .tonight.long { --shrink: 0.66; padding-top: calc(72px + env(safe-area-inset-top)); padding-bottom: calc(20px + env(safe-area-inset-bottom)); }
+  .tonight .crowd { margin-top: 8px; }
+  .tonight .wish { margin-top: 3px; }
+  .tonight h3, .tonight.long h3 { margin: 12px 0 0; }
+  .set button, .tonight.long .set button { min-height: 50px; padding: 3px 0; }
+  .set img { width: 42px; height: 42px; }
+  .join { line-height: 14px; }
+  .levels, .tonight.long .levels { margin-top: 12px; }
+  .levels button { min-height: 38px; }
+  .tonight .levels + .how { display: none; }
+  .tonight .big { min-height: 50px; margin-top: 12px; }
+}
 /* A phone on its side: everything a size smaller, nothing below the edge. */
 @media (max-height: 640px) and (min-width: 621px) {
-  .tonight { padding-top: calc(72px + env(safe-area-inset-top)); }
-  .tonight .levels + .how { display: none; }
   .doors { padding-top: 60px; padding-bottom: 20px; }
   .doors h2 { font-size: 54px; }
   .song-card { padding-top: 60px; padding-bottom: 18px; }

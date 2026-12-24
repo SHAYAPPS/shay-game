@@ -1,13 +1,13 @@
 import { damp, fract, hash1, hsv, lerp, sat, smooth, TAU, tri, type RGB } from '../core/math';
 import type { Fixture, GroupName, Panel, Rig } from '../venue/Rig';
-import type { Stage } from '../venue/Stage';
+import { site, type HaloRing } from '../venue/site';
 import { STRIP, stripUniforms } from '../venue/Strips';
 import { crowdUniforms, spectrumUniform } from '../venue/Crowd';
 import { facade } from '../venue/Stadium';
 import { PRESHOW } from './looks';
 import { PALETTES } from './palettes';
 import type { Signals } from './signals';
-import type { By, Col, Cue, Dim, Hit, LaserKind, Look, Mood, Move, Palette, ShowPlan, StrobeKind, VisualFamily, Wave } from './types';
+import type { By, Col, Cue, Dim, Hit, LaserKind, Layer, Look, Mood, Move, Palette, ShowPlan, StrobeKind, VisualFamily, Wave } from './types';
 
 export interface LaserState {
   kind: LaserKind;
@@ -59,17 +59,6 @@ const osc = (w: Wave, x: number, id: number): number => {
   }
 };
 
-const POINTS: Record<Move['at'], [number, number, number]> = {
-  dj: [0, 6.3, -48],
-  bstage: [0, 3, -4],
-  sky: [0, 130, -50],
-  mid: [0, 11, 12],
-  crowd: [0, 3, 34],
-  ball: [0, 21.6, -42.5],
-};
-/** Resting elevation of lamps that hang and look outwards. */
-const ELEV: Partial<Record<GroupName, number>> = { ladder: 0.05, arch: -0.34, roof: -0.6, spot: -0.5, wash: -1.2, rim: -0.46 };
-
 const WARM: RGB = [1, 0.5, 0.17];
 
 export class Runner {
@@ -106,7 +95,17 @@ export class Runner {
   private readonly haloY = [0, 0, 0];
   private readonly haloT = [0.4, 0.4, 0.4];
 
-  constructor(private readonly rig: Rig, private readonly stage: Stage) {}
+  private rig!: Rig;
+  private halos: HaloRing[] = [];
+  private setHalos: () => void = () => {};
+
+  /** Take the desk at a new venue. */
+  use(rig: Rig, halos: HaloRing[] = [], setHalos: () => void = () => {}) {
+    this.rig = rig;
+    this.halos = halos;
+    this.setHalos = setHalos;
+    this.old = null;
+  }
 
   setPlan(p: ShowPlan | null, downbeat = 0) {
     this.plan = p;
@@ -188,9 +187,10 @@ export class Runner {
     for (const name in groups) {
       const g = name as GroupName;
       const list = groups[g];
-      const A = look.g[g];
-      const B = this.old?.look.g[g];
-      const N = pre?.look.g[g];
+      if (!list.length) continue;
+      const A = this.part(look, g);
+      const B = this.old ? this.part(this.old.look, g) : undefined;
+      const N = pre ? this.part(pre.look, g) : undefined;
       for (const f of list) {
         let la = 0;
         let lb = 0;
@@ -290,8 +290,8 @@ export class Runner {
 
     // ---------------------------------------------------------- halo rings, ball, drones, façade
     const h = look.halo;
-    for (let i = 0; i < 3; i++) {
-      const ring = this.stage.halos[i];
+    for (let i = 0; i < this.halos.length; i++) {
+      const ring = this.halos[i];
       this.haloY[i] = damp(this.haloY[i], h.y[i] + h.rise * (p - 0.5) * 2 * (cue ? 1 : 0), 0.8, dt);
       this.haloT[i] = damp(this.haloT[i], h.tilt[i], 0.9, dt);
       const ph = b * pace * h.rate * TAU + i * 1.1;
@@ -299,7 +299,7 @@ export class Runner {
       ring.tilt = this.haloT[i] + Math.sin(ph) * h.swing;
       ring.roll = Math.cos(ph * 0.73 + i * 2.1) * h.swing;
     }
-    this.stage.updateHalos();
+    this.setHalos();
     this.ball = damp(this.ball, look.ball * master * k, 4, dt);
     this.drones = look.drones;
     const f0 = pal.c[0];
@@ -345,6 +345,15 @@ export class Runner {
     s.p = p;
     s.kind = cue ? cue.kind : 'idle';
     s.level = master;
+  }
+
+  /** What a group of lamps does in this look. In a small rig, lamps with nothing to do take over a part nobody plays. */
+  private part(look: Look, g: GroupName): Layer | undefined {
+    const own = look.g[g];
+    if (own) return own;
+    const from = site.borrow[g];
+    if (from) for (const q of from) if (look.g[q]) return look.g[q];
+    return undefined;
   }
 
   private key(by: By, f: Fixture, n: number): number {
@@ -449,7 +458,8 @@ export class Runner {
     if (g === 'follow') {
       // Follow spots have a person behind them: they drift a little.
       const q = b * 0.11 + f.n * 2.3;
-      f.aimAt(Math.sin(q) * 0.35, 6.2 + Math.sin(q * 1.7) * 0.2, -48.1);
+      const S = site.star;
+      f.aimAt(S[0] + Math.sin(q) * 0.35, S[1] + Math.sin(q * 1.7) * 0.2, S[2]);
       return;
     }
     const key = m.by === 'row' ? f.row : m.by === 'n' ? f.n / n : m.by === 'abs' ? Math.abs(f.u) : m.by === 'ring' ? f.a / TAU : f.u;
@@ -463,7 +473,7 @@ export class Runner {
     const d = this.d;
 
     if (g === 'halo0' || g === 'halo1' || g === 'halo2') {
-      const el = this.stage.halos[f.row].group.matrixWorld.elements;
+      const el = this.halos[f.row].group.matrixWorld.elements;
       const ca = Math.cos(f.a);
       const s1 = Math.sin(f.a);
       const S = spread + sa;
@@ -486,7 +496,7 @@ export class Runner {
       d.y = Math.cos(lean) * Math.cos(tang);
       d.z = s1 * Math.sin(lean) + ca * Math.sin(tang);
     } else if (g === 'rim') {
-      const E = ELEV.rim! + T;
+      const E = (site.elev.rim ?? -0.46) + T;
       const A = spread * 0.25 * Math.sin(f.n * 1.7) + sa;
       const nx = -Math.cos(f.a);
       const nz = -Math.sin(f.a);
@@ -494,9 +504,9 @@ export class Runner {
       d.x = ce * (nx * Math.cos(A) - nz * Math.sin(A));
       d.y = Math.sin(E);
       d.z = ce * (nx * Math.sin(A) + nz * Math.cos(A));
-    } else if (ELEV[g] !== undefined) {
+    } else if (site.elev[g] !== undefined) {
       const A = spread * f.u + sa;
-      const E = (g === 'wash' && f.row === 9 ? -0.72 : ELEV[g]!) + T;
+      const E = (g === 'wash' && f.row === 9 ? -0.72 : site.elev[g]!) + T;
       const ce = Math.cos(E);
       d.x = Math.sin(A) * ce;
       d.y = Math.sin(E);
@@ -513,7 +523,7 @@ export class Runner {
 
     const F = sat(m.focus + m.focusRise * e);
     if (F > 0.001) {
-      const P = POINTS[m.at];
+      const P = site.points[m.at];
       let qx = P[0] - f.x, qy = P[1] - f.y, qz = P[2] - f.z;
       const l = Math.hypot(qx, qy, qz) || 1;
       qx /= l; qy /= l; qz /= l;

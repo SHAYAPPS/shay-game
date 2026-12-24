@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { damp, fract, hash1, lerp, sat, smooth, TAU } from '../core/math';
 import { pick } from '../render/shared';
 import { G_COMMON, G_LIGHT } from '../render/glsl';
-import { DECK, DJ, RISER2 } from './layout';
+import { site } from './site';
 import { BONES, buildPerformer, G_FACE } from './person';
 import { spectrumUniform } from './Crowd';
 import type { Runner } from '../show/runner';
@@ -118,7 +118,7 @@ export class Performers {
   readonly key = { value: new THREE.Vector3() };
   /** How much of the troupe is on stage, 0..1. */
   presence = 0;
-  readonly djHead = new THREE.Vector3(0, DJ.y + 1.68, DJ.z + 0.5);
+  readonly djHead = new THREE.Vector3(0, 6.3, -47.6);
   /** Where each dancer's face is, for the camera crew. */
   readonly faces = Array.from({ length: DANCERS }, () => new THREE.Vector3(0, -50, 0));
   private readonly data = new Float32Array(FIG * NB * 3 * 4);
@@ -130,6 +130,8 @@ export class Performers {
   private readonly line = { value: new THREE.Vector4(1, 1, 1, 0) };
   private readonly line2 = { value: new THREE.Vector3(1, 1, 1) };
   private readonly face = { value: new THREE.Vector4(0, 0, 0, 0) };
+  /** The follow spots shine from here. */
+  private readonly keyAt = { value: new THREE.Vector3(0, 26, 30) };
   private readonly dancers: THREE.Mesh;
   private readonly lift = new Float32Array(DANCERS);
   private readonly sway = Array.from({ length: DANCERS }, () => [0, 0]);
@@ -158,7 +160,7 @@ export class Performers {
       side: THREE.DoubleSide,
       uniforms: {
         ...pick('uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient', 'uCam', 'uTime', 'uBeat', 'uNoise3'),
-        tB: { value: this.tex }, uRow: { value: dj ? 0 : 1 }, uKey: this.key, uLine: this.line, uLine2: this.line2, uFace: this.face, uSpec: spectrumUniform,
+        tB: { value: this.tex }, uRow: { value: dj ? 0 : 1 }, uKey: this.key, uKeyAt: this.keyAt, uLine: this.line, uLine2: this.line2, uFace: this.face, uSpec: spectrumUniform,
       },
       vertexShader: /* glsl */ `
         precision highp float; in vec2 aPart; uniform highp sampler2D tB; uniform int uRow;
@@ -171,7 +173,7 @@ export class Performers {
       fragmentShader: /* glsl */ `
         precision highp float; precision highp sampler3D; ${G_COMMON}${G_LIGHT}
         in vec3 vP; in vec3 vN; in vec3 vO; in vec3 vB; flat in float vS; flat in float vI; flat in float vPart; out vec4 o;
-        uniform vec3 uCam; uniform sampler3D uNoise3; uniform vec3 uKey; uniform vec4 uLine; uniform vec3 uLine2; uniform vec4 uFace; uniform float uSpec[16]; uniform float uTime; uniform float uBeat;
+        uniform vec3 uCam; uniform sampler3D uNoise3; uniform vec3 uKey; uniform vec3 uKeyAt; uniform vec4 uLine; uniform vec3 uLine2; uniform vec4 uFace; uniform float uSpec[16]; uniform float uTime; uniform float uBeat;
         ${G_FACE}
         float led(float d, float w){ return smoothstep(w, w*.35, abs(d)); }
         void main(){
@@ -210,7 +212,7 @@ export class Performers {
             float run = .65 + .35*sin(vO.y*14. - uBeat*TAU + vI);
             emi = mix(uLine.rgb, uLine2, step(.5, fract(vI*.5)))*uLine.w*w*run*(vI < .5 ? 1.6 : 6.);
           }
-          vec3 K = normalize(vec3(0.,26.,30.)-vP);
+          vec3 K = normalize(uKeyAt-vP);
           vec3 E = uAmbient*(1.+.3*N.y) + fromSources(vP, N, .25) + fromAbove(vP)*.22*(.4+.6*max(N.y,0.));
           E += (vI < .5 ? uKey*1.7 + luma(uLine.rgb)*.12 : uKey*.6 + uLine.rgb*.30*uLine.w + luma(uLine.rgb)*.25 + srcCol(5)*.16)*max(dot(N,K)+.2,0.)/1.2;
           vec3 c = al*E*1.35 + specSources(vP,N,V,gl)*sp*(.2+al) + emi;
@@ -295,6 +297,18 @@ export class Performers {
       this.data[o + 8] = e[2]; this.data[o + 9] = e[6]; this.data[o + 10] = e[10]; this.data[o + 11] = e[14];
       if (row === 0 && i === BONES.head) this.djHead.set(0, 1.66, 0).applyMatrix4(r);
     }
+  }
+
+  /** Take up places on the current stage. */
+  enter() {
+    const [x, y, z] = site.dj.at;
+    this.djHead.set(x, y + 1.66 * site.dj.scale, z + 0.1);
+    this.keyAt.value.set(...site.dj.key);
+    this.presence = 0;
+    this.lift.fill(0);
+    (this.dancers.geometry as THREE.InstancedBufferGeometry).instanceCount = site.dancers.n;
+    this.faces.length = site.dancers.n;
+    for (let i = 0; i < site.dancers.n; i++) this.faces[i] ??= new THREE.Vector3(0, -50, 0);
   }
 
   update(sig: Signals, run: Runner, dt: number, time: number) {
@@ -386,7 +400,8 @@ export class Performers {
       D.fr[i] += (w.fr[i] - D.fr[i]) * kh;
     }
     for (const q of ['twist', 'lean', 'bend', 'nod', 'turn'] as const) D[q] += (w[q] - D[q]) * kh;
-    this.solve(0, D, 0, RISER2.y + 0.36, DJ.z + 0.52, 0, 1.08);
+    const [djx, djy, djz] = site.dj.at;
+    this.solve(0, D, djx, djy, djz, 0, site.dj.scale);
     const f = this.face.value;
     const blink = fract(time * 0.23) > 0.965 ? 0.05 : 1 - 0.45 * (live ? sig.kick : 0);
     f.x = !live ? 0 : kind === 'build' ? 3 : peak ? (pickOne > 0.75 ? 4 : 1) : (kind === 'break' || kind === 'bridge') && pickOne > 0.45 ? 2 : 0;
@@ -397,7 +412,8 @@ export class Performers {
     const next = run.next;
     const rem = cue ? (cue.end - sig.t) / spb : 99;
     const wants = (q: typeof cue) => !!q && !soft && (q.kind === 'drop' || q.kind === 'chorus') && q.energy > 0.42;
-    const on = live && (wants(cue) || (wants(next) && rem < 0.35));
+    const N = site.dancers.n;
+    const on = live && N > 0 && (wants(cue) || (wants(next) && rem < 0.35));
     this.presence = damp(this.presence, on ? 1 : 0, on ? 9 : 1.6, dt);
     if (this.presence < 0.004) {
       this.dancers.visible = false;
@@ -406,8 +422,9 @@ export class Performers {
       const R = ROUTINES[Math.floor(hash1((cue?.visual ?? 0) * 0.37 + (cue?.section ?? 0)) * (soft ? 1 : ROUTINES.length)) % ROUTINES.length];
       const cb = (cue ? b - cue.beat : b) * pace;
       const canon = hash1((cue?.visual ?? 0) * 1.91) < 0.3;
-      for (let i = 0; i < DANCERS; i++) {
-        const u = (i - (DANCERS - 1) / 2) / ((DANCERS - 1) / 2);
+      const drop = site.dancers.drop;
+      for (let i = 0; i < N; i++) {
+        const u = N > 1 ? (i - (N - 1) / 2) / ((N - 1) / 2) : 0;
         const bb = cb - (canon ? Math.abs(u) * 1.5 : 0) + 64;
         const n = Math.floor(bb);
         const q = fract(bb) + (hash1(i * 5.3) - 0.5) * 0.05;
@@ -422,16 +439,16 @@ export class Performers {
           mixPose(s, s, 0, o);
         }
         this.lift[i] = on ? damp(this.lift[i], 1, 8 - 2 * Math.abs(u), dt) : damp(this.lift[i], 0, 1.5, dt);
-        const y = DECK.y - 2.7 * (1 - this.lift[i]) + (on && this.lift[i] < 0.98 ? 0.25 * Math.sin(this.lift[i] * Math.PI) : 0);
-        const row = i & 1;
+        const [px, py, pz] = site.dancers.at(i, N);
+        const y = py - drop * (1 - this.lift[i]) + (on && this.lift[i] < 0.98 ? 0.25 * Math.sin(this.lift[i] * Math.PI) : 0);
         const scale = 0.98 + 0.1 * hash1(i * 7.1);
-        this.solve(i + 1, o, u * 25 + Math.sign(u) * 2.2, y, -40.4 - row * 1.7 - 1.4 * Math.abs(u), -u * 0.22, scale);
+        this.solve(i + 1, o, px, y, pz, -u * 0.22, scale);
         // Rides the lift, but averages the steps, so that the picture floats instead of jerking.
         const S = this.sway[i];
         const near = 1 - Math.exp(-dt * 3);
         S[0] += (o.hip[0] - S[0]) * near;
         S[1] += (o.hip[1] - S[1]) * near;
-        this.faces[i].set(u * 25 + Math.sign(u) * 2.2 + S[0], y + (1.62 + S[1] * 0.8) * scale, -40.4 - row * 1.7 - 1.4 * Math.abs(u));
+        this.faces[i].set(px + S[0], y + (1.62 + S[1] * 0.8) * scale, pz);
       }
     }
     this.tex.needsUpdate = true;

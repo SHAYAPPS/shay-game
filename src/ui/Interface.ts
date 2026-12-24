@@ -3,7 +3,7 @@ import type { Show } from '../app/Show';
 import { Recorder, saveFile } from '../app/recorder';
 import { KEY_NAMES } from '../audio/analysis/types';
 import type { Moment } from '../audio/live';
-import { CAMERAS, type CamMode } from '../camera/Director';
+import type { CamMode } from '../camera/Director';
 import { clamp } from '../core/math';
 import { dropped, type Incoming, type Playlist } from '../library/library';
 import { css, inkOn, readable } from './colour';
@@ -19,7 +19,7 @@ type PanelName = 'songs' | 'desk' | 'settings';
 const STEPS = ['Listening', 'Finding the beat', 'Counting bars', 'Mapping sections', 'Marking the big moments', 'Designing the show'];
 const MOMENT: Record<Moment, string> = { quiet: 'Waiting for music', calm: 'Calm', groove: 'In the groove', build: 'Building up', peak: 'Full power' };
 const CAMS: [CamMode, string, string][] = [
-  ['auto', 'Director', `Cuts between ${CAMERAS} cameras on the beat`],
+  ['auto', 'Director', 'Cuts between cameras on the beat'],
   ['foh', 'Mixing desk', 'Straight in front'],
   ['crowd', 'In the crowd', 'Hands in the air'],
   ['stage', 'On stage', 'Behind the DJ, facing everyone'],

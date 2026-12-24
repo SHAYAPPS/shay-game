@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { pick } from '../render/shared';
 import { G_COMMON, G_LIGHT } from '../render/glsl';
-import { castBeam, surfaceY } from '../venue/layout';
+import { site, type Face } from '../venue/site';
 import { hash1 } from '../core/math';
 import type { Beams } from './Beams';
 import type { LightMap } from './LightMap';
 
-const P = [0, 21.6, -42.5] as const;
+/** Radius of the model; the site scales it. */
 const R = 1.25;
 const N = 150;
 
@@ -43,31 +43,41 @@ export class MirrorBall {
     ball.name = 'ball';
     const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 4, 5), new THREE.MeshBasicMaterial({ color: 0x050506 }));
     rope.position.y = R + 2;
+    rope.name = 'rope';
     this.mesh.add(ball, rope);
-    this.mesh.position.set(P[0], P[1], P[2]);
     this.mesh.visible = false;
   }
 
   emit(level: number, t: number, col: readonly number[], beams: Beams, map: LightMap) {
-    this.mesh.visible = level > 0.01;
-    if (!this.mesh.visible) return;
+    const B = site.ball;
+    this.mesh.visible = !!B && (level > 0.01 || B.r < 1);
+    if (!B || !this.mesh.visible) return;
+    const P = B.at;
+    const r = B.r;
+    const size = r / R;
+    const wide = B.reach < 60 ? 0.35 : 1;
+    this.mesh.position.set(P[0], P[1], P[2]);
+    this.mesh.scale.setScalar(size);
     this.mesh.children[0].rotation.y = -t * 0.35;
     this.mat.uniforms.uCol.value.set(col[0] * level, col[1] * level, col[2] * level);
     const a = t * 0.35;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
-    const k = level * 0.95;
+    const k = level * 0.95 * site.gain.beam;
+    if (level < 0.01) return;
     for (const [x, y, z, w] of this.dirs) {
       const dx = x * ca - z * sa;
       const dz = x * sa + z * ca;
-      const len = castBeam(P[0], P[1], P[2], dx, y, dz, 120);
+      const len = site.castBeam(P[0], P[1], P[2], dx, y, dz, B.reach);
       const g = k * w * 0.62;
-      beams.push(P[0] + dx * R, P[1] + y * R, P[2] + dz * R, dx, y, dz, col[0] * g, col[1] * g, col[2] * g, 0.05, 0.0022, len, 0.5, 0.9, 0.009);
-      if (len < 119 && y < 0.15) {
-        const hx = P[0] + dx * len;
-        const hz = P[2] + dz * len;
-        if (Math.abs(P[1] + y * len - surfaceY(hx, hz)) < 3) map.spot(hx, hz, dx, y, dz, 0.5 + len * 0.006, col[0] * k * w * 2.2, col[1] * k * w * 2.2, col[2] * k * w * 2.2, 0.4);
-      }
+      beams.push(P[0] + dx * r, P[1] + y * r, P[2] + dz * r, dx, y, dz, col[0] * g, col[1] * g, col[2] * g, 0.05 * wide, 0.0022, len, 0.5, 0.9, 0.009);
+      const hx = P[0] + dx * len;
+      const hy = P[1] + y * len;
+      const hz = P[2] + dz * len;
+      const face = site.face ? site.face(hx, hy, hz) : -1;
+      const s = k * w * 2.2;
+      if (face >= 0) map.wall(face as Face, hx, hy, hz, dx, y, dz, 0.07 + len * 0.006, col[0] * s, col[1] * s, col[2] * s, 0.4);
+      else if (len < B.reach - 1 && y < 0.15 && Math.abs(hy - site.surfaceY(hx, hz)) < 3) map.spot(hx, hz, dx, y, dz, 0.5 * wide + len * 0.006, col[0] * s, col[1] * s, col[2] * s, 0.4);
     }
   }
 }

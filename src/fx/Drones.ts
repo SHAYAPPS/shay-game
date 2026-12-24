@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { pick } from '../render/shared';
 import { G_COMMON, G_DEPTH } from '../render/glsl';
 import { damp, hash1, smooth, TAU, type RGB } from '../core/math';
+import { site } from '../venue/site';
 
 const N = 420;
-const C = [0, 78, -118] as const;
 
 type Shape = (i: number, t: number, o: Float32Array) => void;
 const golden = Math.PI * (3 - Math.sqrt(5));
@@ -72,7 +72,8 @@ export class Drones {
   }
 
   update(want: number, t: number, dt: number, beatPulse: number, c0: RGB, c1: RGB) {
-    const w = want % SHAPES.length;
+    const D = site.drones;
+    const w = D ? want % SHAPES.length : 0;
     if (w !== this.shape && this.k >= 1) {
       this.prev = this.shape;
       this.shape = w;
@@ -81,7 +82,10 @@ export class Drones {
     this.k = Math.min(1, this.k + dt / 6);
     this.level = damp(this.level, this.shape > 0 ? 1 : 0, this.shape > 0 ? 0.9 : 0.5, dt);
     this.mesh.visible = this.level > 0.01;
-    if (!this.mesh.visible) return;
+    if (!D) this.mesh.visible = false;
+    if (!this.mesh.visible || !D) return;
+    const C = D.at;
+    const K = D.size;
     const A = this.a;
     const B = this.b;
     for (let i = 0; i < N; i++) {
@@ -98,9 +102,9 @@ export class Drones {
         B[3] = A[3] + (B[3] - A[3]) * k;
       }
       const o = i * 3;
-      this.pos[o] = C[0] + B[0] + Math.sin(t * 1.3 + i) * 0.12;
-      this.pos[o + 1] = C[1] + B[1] + Math.cos(t * 1.1 + i * 2) * 0.12;
-      this.pos[o + 2] = C[2] + B[2];
+      this.pos[o] = C[0] + B[0] * K + Math.sin(t * 1.3 + i) * 0.12;
+      this.pos[o + 1] = C[1] + B[1] * K + Math.cos(t * 1.1 + i * 2) * 0.12;
+      this.pos[o + 2] = C[2] + B[2] * K;
       const m = Math.max(0, Math.min(1, B[3]));
       const l = this.level * (0.75 + 0.45 * beatPulse) * 0.62;
       this.col[o] = (c0[0] + (c1[0] - c0[0]) * m) * l;

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { hash1 } from '../core/math';
 import { U } from '../render/shared';
 import { G_COMMON, V_FULLSCREEN } from '../render/glsl';
+import { site } from '../venue/site';
 import type { Performers } from '../venue/Performers';
 import type { Runner } from '../show/runner';
 import type { Signals } from '../show/signals';
@@ -106,6 +107,8 @@ export class Imag {
     if (this.enabled && mode !== 5 && this.odd) {
       const c = this.cam;
       const h = perf.djHead;
+      // Everything is measured from where the DJ stands.
+      const [ox, , oz] = site.dj.at;
       const t = time - this.t0;
       const s = this.shot;
       const wob = (a: number, b: number) => Math.sin(time * a + b) * 0.05 + Math.sin(time * a * 2.3 + b * 2) * 0.02;
@@ -118,24 +121,24 @@ export class Imag {
         this.aim.set(f.x, f.y - (close ? 0.1 : 0.14), f.z);
         c.fov = close ? 8.6 : 18.5;
       } else if (s < 0.2) {
-        c.position.set(1.6 + t * 0.06, h.y - 0.1, -40.5);
+        c.position.set(ox + 1.6 + t * 0.06, h.y - 0.1, oz + 7.08);
         this.aim.set(h.x * 0.6, h.y - 0.3, h.z);
         c.fov = 15;
       } else if (s < 0.4) {
-        c.position.set(-3.6 + t * 0.05, h.y + 0.5, -42.8);
+        c.position.set(ox - 3.6 + t * 0.05, h.y + 0.5, oz + 4.78);
         this.aim.set(h.x * 0.6 + 0.1, h.y - 0.34, h.z);
         c.fov = 23;
       } else if (s < 0.6) {
-        c.position.set(4.4 - t * 0.08, h.y - 0.7, -41);
-        this.aim.set(0, h.y - 0.25, h.z);
+        c.position.set(ox + 4.4 - t * 0.08, h.y - 0.7, oz + 6.58);
+        this.aim.set(ox, h.y - 0.25, h.z);
         c.fov = 19;
       } else if (s < 0.8) {
-        c.position.set(0.3, h.y - 1.0 + t * 0.05, -39.2);
-        this.aim.set(0, h.y - 0.35, h.z);
+        c.position.set(ox + 0.3, h.y - 1.0 + t * 0.05, oz + 8.38);
+        this.aim.set(ox, h.y - 0.35, h.z);
         c.fov = 17 - Math.min(4, t * 0.5);
       } else {
-        c.position.set(-2.2, h.y + 1.7, -44.7);
-        this.aim.set(0, h.y - 0.5, h.z + 0.4);
+        c.position.set(ox - 2.2, h.y + 1.7, oz + 2.88);
+        this.aim.set(ox, h.y - 0.5, h.z + 0.4);
         c.fov = 36;
       }
       const shake = c.fov / 30;

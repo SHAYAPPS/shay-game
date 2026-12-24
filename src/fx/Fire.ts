@@ -98,6 +98,8 @@ export class Fire {
   readonly group = new THREE.Group();
   /** Light given off by all the fire right now, and where it comes from. */
   readonly light = { r: 0, g: 0, b: 0, x: 0, y: 7, z: -36, level: 0 };
+  /** Height of the flames compared with the stadium's: short ones burn faster and light less. */
+  size = 1;
   private puffs: Puff[] = [];
   private readonly sheets: { mesh: THREE.Mesh; geo: THREE.InstancedBufferGeometry; a: Float32Array; b: Float32Array; c: Float32Array; at: THREE.InstancedBufferAttribute[]; mat: THREE.ShaderMaterial }[] = [];
   private readonly order: { p: Puff; d: number }[] = [];
@@ -154,9 +156,10 @@ export class Fire {
   /** A gas jet; `height` in metres. Long bursts are several overlapping ones. */
   jet(t: number, x: number, y: number, z: number, height: number, dur: number, seed: number) {
     const n = Math.max(1, Math.round(dur / 0.3));
+    const quick = this.size < 0.6 ? 1.35 : 1;
     for (let i = 0; i < n; i++) {
       const big = (seed + i) % 2;
-      this.add({ kind: 0, x, y, z, lx: 0, lz: 0, t0: t + i * 0.3, base: big ? 32 : 0, scale: height * (0.94 + 0.12 * Math.sin(seed * 3.7 + i)) * (i ? 0.94 : 1), flip: (seed * 7 + i) % 2 ? 1 : -1, power: 1, speed: 1.12 });
+      this.add({ kind: 0, x, y, z, lx: 0, lz: 0, t0: t + i * 0.3, base: big ? 32 : 0, scale: height * (0.94 + 0.12 * Math.sin(seed * 3.7 + i)) * (i ? 0.94 : 1), flip: (seed * 7 + i) % 2 ? 1 : -1, power: 1, speed: 1.12 * quick });
     }
   }
 
@@ -205,19 +208,19 @@ export class Fire {
       S.c[i + 2] = Math.abs(Math.sin(p.t0 * 12.9 + p.x)) * 10;
       S.c[i + 3] = p.power;
       if (!p.kind) {
-        const h = p.scale / 10;
+        const h = p.scale / (10 * this.size);
         const e = smooth(0, 0.14, age) * (1 - smooth(0.42, 0.9, age)) * h * h * p.power * (0.86 + 0.14 * Math.sin(t * 47 + p.x));
         L.level += e;
         sx += p.x * e;
         sy += (p.y + p.scale * (0.2 + 0.4 * sat(age * 2))) * e;
         sz += p.z * e;
-        map?.glow(p.x, p.z + 3, p.y + p.scale * 0.55, 1.15 * e, 0.42 * e, 0.11 * e);
+        map?.glow(p.x, p.z + 3 * this.size, p.y + p.scale * 0.55, 1.15 * e, 0.42 * e, 0.11 * e);
       }
     }
     if (L.level > 0.001) {
       L.x = sx / L.level;
       L.y = sy / L.level;
-      L.z = sz / L.level + 3;
+      L.z = sz / L.level + 3 * this.size;
       L.r = L.level;
       L.g = L.level * 0.42;
       L.b = L.level * 0.12;

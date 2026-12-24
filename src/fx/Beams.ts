@@ -193,7 +193,7 @@ export class Beams {
     this.mat = new THREE.ShaderMaterial({
       glslVersion: THREE.GLSL3,
       uniforms: {
-        ...pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uCam', 'uCamFwd', 'uVolScale', 'uTime'),
+        ...pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uAir', 'uCam', 'uCamFwd', 'uVolScale', 'uTime'),
         ...(full ? { uVolScale: { value: new THREE.Vector2(1, 1) } } : {}),
         uPx: { value: 0.001 },
         uWhite: { value: full ? 0.12 : 0.35 },

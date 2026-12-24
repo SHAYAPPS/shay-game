@@ -13,6 +13,8 @@ export const stripUniforms = {
   uStripA: { value: Array.from({ length: STRIP_GROUPS }, () => new THREE.Vector3(1, 1, 1)) },
   uStripB: { value: Array.from({ length: STRIP_GROUPS }, () => new THREE.Vector3(1, 1, 1)) },
   uVu: { value: 0 },
+  /** Pixel spacing and pattern length: small rooms have finer tape and shorter runs. */
+  uStripK: { value: new THREE.Vector2(1, 1) },
 };
 
 let mat: THREE.ShaderMaterial | null = null;
@@ -29,15 +31,15 @@ export function stripMaterial(): THREE.ShaderMaterial {
       void main(){ vec4 p = modelMatrix*vec4(position,1.); vP = p.xyz; vG = aS.yz; vU = aS.xw; gl_Position = projectionMatrix*viewMatrix*p; }`,
     fragmentShader: /* glsl */ `
       precision highp float; ${G_COMMON}
-      uniform float uTime; uniform float uBeat; uniform float uVu; uniform vec3 uCam;
+      uniform float uTime; uniform float uBeat; uniform float uVu; uniform vec2 uStripK; uniform vec3 uCam;
       uniform vec4 uStrip[${STRIP_GROUPS}]; uniform vec3 uStripA[${STRIP_GROUPS}]; uniform vec3 uStripB[${STRIP_GROUPS}];
       flat in vec2 vG; in vec2 vU; in vec3 vP; out vec4 o;
       vec3 hue(float h){ return sat(abs(fract(h+vec3(0.,.667,.333))*6.-3.)-1.); }
       void main(){
         int g = int(vG.y+.5); vec4 s = uStrip[g]; vec3 A = uStripA[g], B = uStripB[g];
-        float pitch = vG.y > 5.5 ? .5 : .16;
+        float pitch = (vG.y > 5.5 ? .5 : .16)*uStripK.x;
         float id = floor(vU.x/pitch); float m = (id+.5)*pitch; float u = m/vG.x;
-        float t = uBeat*s.y; float cyc = m*.045*s.z;
+        float t = uBeat*s.y; float cyc = m*.045*uStripK.y*s.z;
         float mode = s.x; vec3 c;
         if(mode < .5) c = A;
         else if(mode < 1.5){ float k = fract(cyc - t); c = mix(B*.12, A, pow(1.-k, 3.)); }

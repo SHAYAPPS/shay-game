@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { LMAP } from '../venue/layout';
 
 /**
  * Light sources that shine on the whole venue. The first five are LED walls, whose colour is
@@ -29,9 +28,11 @@ export const U = {
   uCamFwd: { value: new THREE.Vector3() },
   uNearFar: { value: new THREE.Vector2(0.1, 2000) },
   uLightMap: { value: null as THREE.Texture | null },
-  uLmRect: {
-    value: new THREE.Vector4(LMAP.x0, LMAP.z0, 1 / (LMAP.x1 - LMAP.x0), 1 / (LMAP.z1 - LMAP.z0)),
-  },
+  uLmRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+  /** Light on the walls and ceiling of a closed room, and the box it belongs to. */
+  uWallMap: { value: null as THREE.Texture | null },
+  uRoomA: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uRoomB: { value: new THREE.Vector4(1, 1, 1, 0) },
   uNoise3: { value: null as THREE.Texture | null },
   uScreenAvg: { value: null as THREE.Texture | null },
   uSrcPos: { value: vecs4(NS) },
@@ -39,6 +40,8 @@ export const U = {
   uAmbient: { value: new THREE.Vector3(0.006, 0.007, 0.011) },
   uHaze: { value: 1 },
   uWind: { value: new THREE.Vector3() },
+  /** Size of the haze clouds (bigger is finer), and the height and rate at which they thin out. */
+  uAir: { value: new THREE.Vector4(1, 22, 0.014, 0) },
   tDepth: { value: null as THREE.Texture | null },
   /** Full resolution divided by volumetric resolution. */
   uVolScale: { value: new THREE.Vector2(2, 2) },

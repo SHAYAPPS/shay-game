@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { pick, U } from '../render/shared';
 import { G_COMMON, G_DEPTH, G_HAZE } from '../render/glsl';
 import { fract, hash1, smooth, TAU, tri } from '../core/math';
-import { BSTAGE } from '../venue/layout';
+import { site, type P3 } from '../venue/site';
 import type { LaserState } from '../show/runner';
 import type { Beams } from './Beams';
 import type { Flares } from './Flares';
@@ -10,10 +10,6 @@ import type { Flares } from './Flares';
 const SEGS = 72;
 const GAIN = 0.42;
 const CAP = 24;
-
-const TOP = [-17.2, -11.5, -5.8, 0, 5.8, 11.5, 17.2].map((x) => [x, 27.9, -58.4] as const);
-const MID = [-17, -11, -6, 6, 11, 17].map((x) => [x, 3.75, -46.1] as const);
-const OUT = [-41, -31, 31, 41].map((x) => [x, Math.abs(x) > 35 ? 11.6 : 17.2, -53] as const);
 
 /** Diode lasers: razor-thin beams plus continuous sheets and cones carved out of the haze. */
 export class Lasers {
@@ -48,7 +44,7 @@ export class Lasers {
       this.geo,
       new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
-        uniforms: pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uCam', 'uCamFwd', 'uVolScale', 'uTime'),
+        uniforms: pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uAir', 'uCam', 'uCamFwd', 'uVolScale', 'uTime'),
         vertexShader: /* glsl */ `
           precision highp float; ${G_COMMON}
           in vec4 iPos; in vec4 iFwd; in vec4 iUp; in vec4 iCol; in vec4 iPar;
@@ -69,7 +65,7 @@ export class Lasers {
             vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); vec3 V = uCam - vW; float dv = length(V); V /= dv; float r = distance(vW, fO);
             // Looking along the sheet you see through much more lit smoke.
             float graze = min(1./max(abs(dot(N,V)), .07), 9.);
-            vec3 p = vW; float n = texture(uNoise3, p*vec3(.055,.075,.055) + uWind*7.).r; float m = texture(uNoise3, p*vec3(.17,.21,.17) + uWind*15. + n*.12).r;
+            vec3 p = vW*uAir.x; float n = texture(uNoise3, p*vec3(.055,.075,.055) + uWind*7.).r; float m = texture(uNoise3, p*vec3(.17,.21,.17) + uWind*15. + n*.12).r;
             float s = smoothstep(.34,.72, n*.55+m*.45); s = .06 + 1.9*s*s;
             float edge = fK < .5 ? smoothstep(0.,.015,vA)*smoothstep(1.,.985,vA) : 1.;
             // Chop the scan into moving segments when asked to.
@@ -92,7 +88,7 @@ export class Lasers {
     this.mesh.renderOrder = 200;
   }
 
-  private sheet(p: readonly [number, number, number], yaw: number, pitch: number, roll: number, angle: number, cone: boolean, col: readonly number[], lv: number, a: number, b: number, c: number, chop: number) {
+  private sheet(p: P3, yaw: number, pitch: number, roll: number, angle: number, cone: boolean, col: readonly number[], lv: number, a: number, b: number, c: number, chop: number) {
     if (this.n >= CAP) return;
     const i = this.n++ * 4;
     const cp = Math.cos(pitch);
@@ -103,7 +99,7 @@ export class Lasers {
     const cr = Math.cos(roll);
     const sr = Math.sin(roll);
     const A = this.arr;
-    A.iPos.set([p[0], p[1], p[2], 170], i);
+    A.iPos.set([p[0], p[1], p[2], site.lasers.reach], i);
     A.iFwd.set([f[0], f[1], f[2], angle], i);
     A.iUp.set([u[0] * cr + r[0] * sr, u[1] * cr + r[1] * sr, u[2] * cr + r[2] * sr, cone ? 1 : 0], i);
     A.iCol.set([col[0], col[1], col[2], lv], i);
@@ -112,22 +108,29 @@ export class Lasers {
 
   emit(states: LaserState[], beat: number, spb: number, beams: Beams, flares: Flares, power: number) {
     this.n = 0;
+    const L = site.lasers;
+    const { top: TOP, mid: MID, out: OUT } = L;
+    const mid = TOP[TOP.length >> 1];
+    const across = (j: number, n: number) => (n > 1 ? (j / (n - 1)) * 2 - 1 : 0);
+    const wide = Math.max(...MID.map((p) => Math.abs(p[0])), 1e-3);
+    // Thin beams for small rooms.
+    const fine = L.reach < 60 ? 0.45 : 1;
     // Very fast tempos turn at half speed.
     const b = spb < 0.42 ? beat * 0.5 : beat;
     for (const s of states) {
       if (s.kind === 'off' || s.lv <= 0) continue;
       const c = s.color;
-      const k = s.lv * power;
+      const k = s.lv * power * L.gain;
       const sp = s.spread;
       // Next to a camera the operator turns them down: up close they only burn the picture out.
       const cam = U.uCam.value;
-      const near = (p: readonly [number, number, number]) => 0.1 + 0.9 * smooth(5, 19, Math.hypot(p[0] - cam.x, p[1] - cam.y, p[2] - cam.z));
-      const ray = (p: readonly [number, number, number], yaw: number, pitch: number, v = 1, len = 170) => {
+      const near = (p: P3) => 0.1 + 0.9 * smooth(L.near[0], L.near[1], Math.hypot(p[0] - cam.x, p[1] - cam.y, p[2] - cam.z));
+      const ray = (p: P3, yaw: number, pitch: number, v = 1, len = L.reach) => {
         const cp = Math.cos(pitch);
         const g = GAIN * k * v * near(p);
-        beams.push(p[0], p[1], p[2], Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, c[0] * g, c[1] * g, c[2] * g, 0.011, 0.0003, len, 0.35, 0.95, 0.004);
+        beams.push(p[0], p[1], p[2], Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, c[0] * g, c[1] * g, c[2] * g, 0.011 * fine, 0.0003, len, 0.35, 0.95, 0.004);
       };
-      const eye = (p: readonly [number, number, number], yaw: number, pitch: number, v = 1) => {
+      const eye = (p: P3, yaw: number, pitch: number, v = 1) => {
         const cp = Math.cos(pitch);
         const g = k * v * near(p);
         flares.push(p[0], p[1], p[2] + 0.1, 0.1, Math.sin(yaw) * cp, Math.sin(pitch), Math.cos(yaw) * cp, 0.12, c[0] * g, c[1] * g, c[2] * g);
@@ -137,14 +140,14 @@ export class Lasers {
         case 'fan': {
           const open = 0.3 + 0.7 * smooth(0, 1, tri(x * 0.5));
           TOP.forEach((p, j) => {
-            const u = j / 3 - 1;
+            const u = across(j, TOP.length);
             const pitch = 0.08 + 0.2 * Math.sin(TAU * x * 0.5 + j * 0.5);
             const yaw = u * 0.3 + 0.12 * Math.sin(TAU * x * 0.25);
             for (let i = 0; i < 9; i++) ray(p, yaw + (i / 8 - 0.5) * 1.25 * sp * open, pitch);
             eye(p, yaw, pitch);
           });
           MID.forEach((p, j) => {
-            const u = p[0] / 17;
+            const u = p[0] / wide;
             const pitch = 0.34 + 0.18 * Math.sin(TAU * x * 0.5 + 2 + j);
             for (let i = 0; i < 5; i++) ray(p, u * 0.35 + (i / 4 - 0.5) * 0.9 * sp * open, pitch, 0.8);
             eye(p, u * 0.35, pitch, 0.6);
@@ -153,7 +156,7 @@ export class Lasers {
         }
         case 'wave':
           TOP.forEach((p, j) => {
-            const u = j / 3 - 1;
+            const u = across(j, TOP.length);
             for (let i = 0; i < 9; i++) {
               const q = i / 8 - 0.5;
               ray(p, u * 0.35 + q * 1.3 * sp, 0.1 + 0.19 * Math.sin(TAU * x + (j * 9 + i) * 0.42));
@@ -162,7 +165,7 @@ export class Lasers {
           });
           break;
         case 'burst':
-          for (const p of [[-2.2, 6.3, -46.4], [2.2, 6.3, -46.4]] as const) {
+          for (const p of L.burst) {
             const side = p[0] < 0 ? -1 : 1;
             for (let i = 0; i < 30; i++) {
               const a = (i / 30) * TAU + side * x * 0.7;
@@ -179,13 +182,13 @@ export class Lasers {
           for (let i = 0; i < 12; i++) {
             const u = (i / 11) * 2 - 1;
             // A wall of verticals, and rungs shot across the stage from both sides.
-            const p = [u * 32, 2.6, -37.6] as const;
-            beams.push(p[0], p[1], p[2], sway * 0.6 + u * 0.04, 1, 0.1 + 0.1 * Math.cos(TAU * x * 0.25), c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022, 0.0005, 60, 0.35, 0.95, 0.012);
+            const p = [u * L.grid.half, L.grid.y, L.grid.z] as const;
+            beams.push(p[0], p[1], p[2], sway * 0.6 + u * 0.04, 1, 0.1 + 0.1 * Math.cos(TAU * x * 0.25), c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022 * fine, 0.0005, L.grid.high, 0.35, 0.95, 0.012);
           }
           for (let i = 0; i < 7; i++) {
-            const y = 6 + i * 4.2 + 1.2 * Math.sin(TAU * x * 0.5 + i);
+            const y = L.grid.rungY + i * L.grid.rungStep + L.grid.rungStep * 0.2857 * Math.sin(TAU * x * 0.5 + i);
             const l = i & 1 ? -1 : 1;
-            beams.push(l * 45, y, -41.5, -l, -0.02 + sway * 0.12, 0.05, c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022, 0.0005, 90, 0.35, 0.95, 0.006);
+            beams.push(l * L.grid.rungX, y, L.grid.rungZ, -l, -0.02 + sway * 0.12, 0.05, c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022 * fine, 0.0005, L.grid.rungX * 2, 0.35, 0.95, 0.006);
           }
           break;
         }
@@ -195,16 +198,16 @@ export class Lasers {
           for (let i = 0; i < n; i++) {
             const a = (i / n) * TAU + x * 0.6;
             const a2 = a + tw;
-            const r0 = BSTAGE.r + 0.5;
-            const r1 = 15 * sp + 4;
-            const px = BSTAGE.x + Math.cos(a) * r0;
-            const pz = BSTAGE.z + Math.sin(a) * r0;
-            let dx = BSTAGE.x + Math.cos(a2) * r1 - px;
-            let dy = 46;
-            let dz = BSTAGE.z + Math.sin(a2) * r1 - pz;
+            const G = L.cage;
+            const r1 = G.open * (sp + 0.26667);
+            const px = G.x + Math.cos(a) * G.r;
+            const pz = G.z + Math.sin(a) * G.r;
+            let dx = G.x + Math.cos(a2) * r1 - px;
+            let dy = G.high;
+            let dz = G.z + Math.sin(a2) * r1 - pz;
             const m = Math.hypot(dx, dy, dz);
             dx /= m; dy /= m; dz /= m;
-            beams.push(px, 1.9, pz, dx, dy, dz, c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022, 0.0005, 95, 0.35, 0.95, 0.008);
+            beams.push(px, G.y, pz, dx, dy, dz, c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022 * fine, 0.0005, G.high * 2.0652, 0.35, 0.95, 0.008);
           }
           break;
         }
@@ -225,18 +228,18 @@ export class Lasers {
         case 'sheet': {
           const col = c;
           const pt = 0.03 + 0.09 * Math.sin(TAU * x * 0.25);
-          this.sheet(TOP[3], 0.1 * Math.sin(TAU * x * 0.13), pt, 0.1 * Math.sin(TAU * x * 0.21), 1.9 * sp, false, col, 2.6 * k, 0.05, 1.5, TAU * x * 0.5, 0);
+          this.sheet(mid, 0.1 * Math.sin(TAU * x * 0.13), pt, 0.1 * Math.sin(TAU * x * 0.21), 1.9 * sp, false, col, 2.6 * k, 0.05, 1.5, TAU * x * 0.5, 0);
           this.sheet(OUT[0], 0.55, pt * 0.8 + 0.1, 0.2, 1.1 * sp, false, col, 1.5 * k, 0.03, 1, TAU * x * 0.4, 0);
           this.sheet(OUT[3], -0.55, pt * 0.8 + 0.1, -0.2, 1.1 * sp, false, col, 1.5 * k, 0.03, 1, TAU * x * 0.4 + 2, 0);
-          eye(TOP[3], 0, pt, 1.2);
+          eye(mid, 0, pt, 1.2);
           break;
         }
         case 'tunnel': {
           const r = (0.16 + 0.12 * tri(x * 0.5)) * (0.6 + 0.8 * sp);
-          this.sheet(TOP[3], 0.14 * Math.sin(TAU * x * 0.25), 0.02 + 0.06 * Math.cos(TAU * x * 0.2), x * 0.8, r, true, c, 2.4 * k, 0.12, 5, TAU * x, 7);
+          this.sheet(mid, 0.14 * Math.sin(TAU * x * 0.25), 0.02 + 0.06 * Math.cos(TAU * x * 0.2), x * 0.8, r, true, c, 2.4 * k, 0.12, 5, TAU * x, 7);
           this.sheet(OUT[1], 0.32, 0.12, -x, r * 0.7, true, c, 1.7 * k, 0, 1, 0, 5);
           this.sheet(OUT[2], -0.32, 0.12, x, r * 0.7, true, c, 1.7 * k, 0, 1, 0, 5);
-          eye(TOP[3], 0, 0.02, 1.2);
+          eye(mid, 0, 0.02, 1.2);
           break;
         }
       }

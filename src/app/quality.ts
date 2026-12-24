@@ -60,9 +60,9 @@ export class Quality {
   private use(t: Tier) {
     this.tier = t;
     const q = SPEC[t];
-    const { pipe, crowd, fx, screens } = this.world;
+    const { pipe, fx, screens } = this.world;
     pipe.setQuality({ samples: q.samples, volDiv: q.volDiv, bloomLevels: q.bloom });
-    crowd.setQuality(q.crowd, q.lod);
+    this.world.setPeople(q.crowd, q.lod);
     fx.sparks.density = q.bits;
     fx.confetti.density = q.bits;
     screens.setSize(...q.screens);

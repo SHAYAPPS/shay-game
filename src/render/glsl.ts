@@ -26,7 +26,9 @@ export const G_HAZE = /* glsl */ `
 uniform highp sampler3D uNoise3;
 uniform vec3 uWind;
 uniform float uHaze;
+uniform vec4 uAir;
 float hazeNoise(vec3 p){
+  p *= uAir.x;
   float a = texture(uNoise3, p*vec3(.0135,.019,.0135) + uWind).r;
   float b = texture(uNoise3, p*vec3(.049,.062,.049) + uWind*2.6 + .37).r;
   return a*.62 + b*.38;
@@ -34,7 +36,7 @@ float hazeNoise(vec3 p){
 float hazeAt(vec3 p){
   float n = hazeNoise(p);
   float d = smoothstep(.26, .74, n);
-  return uHaze * (.22 + 1.45*d*d) * exp(-max(p.y-22., 0.)*.014);
+  return uHaze * (.22 + 1.45*d*d) * exp(-max(p.y-uAir.y, 0.)*uAir.z);
 }
 float phaseHG(float c, float g){ float k = 1.+g*g-2.*g*c; return (1.-g*g)/(k*sqrt(k)); }
 /** Forward scattering: beams aimed at you glow far brighter than beams aimed away. */
@@ -74,6 +76,19 @@ vec3 specSources(vec3 P, vec3 N, vec3 V, float gloss){
   return sum;
 }
 vec3 fromAbove(vec3 P){ return textureLod(uLightMap, (P.xz - uLmRect.xy)*uLmRect.zw, 0.).rgb; }
+`;
+
+/** Beams landing on the walls and ceiling of a closed room. The atlas holds one tile per face. */
+export const G_WALLS = /* glsl */ `
+uniform sampler2D uWallMap; uniform vec4 uRoomA; uniform vec4 uRoomB;
+vec3 fromWalls(vec3 P, vec3 N){
+  if(uRoomA.w < .5) return vec3(0.);
+  vec3 q = clamp((P - uRoomA.xyz)*uRoomB.xyz, .002, .998); vec3 a = abs(N); vec2 t;
+  if(a.y > .75){ if(N.y > 0.) return vec3(0.); t = vec2(q.x, .5 + q.z*.5); }
+  else if(a.x > a.z) t = vec2((N.x > 0. ? 0. : .5) + q.z*.5, q.y*.25);
+  else t = vec2((N.z > 0. ? 0. : .5) + q.x*.5, .25 + q.y*.25);
+  return textureLod(uWallMap, t, 0.).rgb;
+}
 `;
 
 export const V_FULLSCREEN = /* glsl */ `

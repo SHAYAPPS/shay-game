@@ -24,12 +24,12 @@ vec3 contentAt(vec2 p, float lod){ return textureLod(uContent, (p-CANVAS.xy)*CAN
 `;
 
 /** An LED wall: visible diodes up close, slight cabinet mismatch, dimmer from the side. */
-export function ledMaterial(source: 'content' | 'imag'): THREE.ShaderMaterial {
+export function ledMaterial(source: 'content' | 'imag', pitch = 0.045): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
     uniforms: {
       ...pick('uContent', 'uImag', 'uScreenGain', 'uCam', 'uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient'),
-      uPitch: { value: 0.045 },
+      uPitch: { value: pitch },
     },
     vertexShader: /* glsl */ `
       in vec2 aLocal;
@@ -67,8 +67,12 @@ export function ledMaterial(source: 'content' | 'imag'): THREE.ShaderMaterial {
   });
 }
 
+/** The rectangle on stage that the picture is stretched across: left, right, bottom, top. */
+export type Canvas = readonly [number, number, number, number];
+const STADIUM_CANVAS: Canvas = [SCREEN.cx0, SCREEN.cx1, SCREEN.cy0, SCREEN.cy1];
+
 /** LED panel as a flat rectangle, UV-mapped by its place in the world so visuals span the stage. */
-export function ledPanel(cx: number, cy: number, cz: number, w: number, h: number, yaw: number, mode: 'world' | 'local'): THREE.BufferGeometry {
+export function ledPanel(cx: number, cy: number, cz: number, w: number, h: number, yaw: number, mode: 'world' | 'local', canvas = STADIUM_CANVAS): THREE.BufferGeometry {
   const g = new THREE.PlaneGeometry(w, h);
   const p = g.attributes.position as THREE.BufferAttribute;
   const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -79,7 +83,7 @@ export function ledPanel(cx: number, cy: number, cz: number, w: number, h: numbe
     loc[i * 2] = lx + w / 2;
     loc[i * 2 + 1] = ly + h / 2;
     if (mode === 'world')
-      uv.setXY(i, (cx + lx - SCREEN.cx0) / (SCREEN.cx1 - SCREEN.cx0), (cy + ly - SCREEN.cy0) / (SCREEN.cy1 - SCREEN.cy0));
+      uv.setXY(i, (cx + lx - canvas[0]) / (canvas[1] - canvas[0]), (cy + ly - canvas[2]) / (canvas[3] - canvas[2]));
   }
   g.setAttribute('aLocal', new THREE.BufferAttribute(loc, 2));
   g.rotateY(yaw);

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, hash1, Rng, sat, type RGB } from '../core/math';
-import { BSTAGE, CATWALK, DECK, RISER1 } from '../venue/layout';
+import { site, type Spot } from '../venue/site';
 import { SRC, U } from '../render/shared';
 import type { Runner } from '../show/runner';
 import type { Signals } from '../show/signals';
@@ -14,30 +14,6 @@ import { Fire } from './Fire';
 import { Lasers } from './Lasers';
 import { MirrorBall } from './MirrorBall';
 import { BREAK, SPARK, Sparks } from './Sparks';
-
-interface Spot {
-  x: number;
-  y: number;
-  z: number;
-  /** -1..1 across the stage. */
-  u: number;
-}
-const row = (xs: number[], y: number, z: number, half: number): Spot[] => xs.map((x) => ({ x, y, z, u: x / half }));
-
-const FLAMES = [
-  ...row([-37.5, -32, -26.5, -21, -15.5, -10, 10, 15.5, 21, 26.5, 32, 37.5], DECK.y + 0.35, DECK.front - 0.8, 38),
-];
-const FLAMES_UP = row([-17.5, -11.5, 11.5, 17.5], RISER1.y + 0.3, -57.2, 38);
-const CO2S = row([-34.5, -29, -23.5, -18, -12.5, -7, 7, 12.5, 18, 23.5, 29, 34.5], DECK.y + 0.3, DECK.front - 0.5, 38);
-const SPARKS = row([-39, -33.4, -27.8, -22.2, -16.6, -11, -5.5, 5.5, 11, 16.6, 22.2, 27.8, 33.4, 39], DECK.y + 0.3, DECK.front - 0.6, 39);
-const RUNWAY: Spot[] = [];
-for (let i = 0; i < 5; i++) for (const s of [-1, 1]) RUNWAY.push({ x: s * (CATWALK.half - 0.25), y: CATWALK.y + 0.2, z: -32 + i * 4.6, u: s * 0.4 });
-for (let i = 0; i < 8; i++) {
-  const a = Math.PI * (-0.22 + (1.44 * i) / 7);
-  RUNWAY.push({ x: BSTAGE.x + Math.cos(a) * (BSTAGE.r - 0.35), y: BSTAGE.y + 0.2, z: BSTAGE.z + Math.sin(a) * (BSTAGE.r - 0.35), u: Math.cos(a) });
-}
-const BALLS = row([-29, -13, 13, 29], DECK.y + 0.4, DECK.front - 5, 38);
-const COMETS = row([-38, -30, -22, -14, -6, 6, 14, 22, 30, 38], DECK.y + 0.4, DECK.front - 1.5, 38);
 
 const GOLD: RGB = [1, 0.62, 0.22];
 const SILVER: RGB = [0.95, 0.93, 0.9];
@@ -123,8 +99,12 @@ export class Effects {
     if (isPyro && !this.pyro) return;
     const t = this.now + delay;
     const r = new Rng(seed + 17);
+    const F = site.fx;
+    // Small rooms get small effects: height goes with size, speed and time with its root.
+    const H = F.size;
+    const S = Math.sqrt(H);
     const each = (list: Spot[], f: (s: Spot, t: number, i: number) => void) => {
-      const L = pat === 'runway' ? RUNWAY : list;
+      const L = pat === 'runway' ? F.runway : list;
       L.forEach((s, i) => {
         const a = Math.abs(s.u);
         if (pat === 'odd' && i % 2 === 0) return;
@@ -139,53 +119,55 @@ export class Effects {
     switch (kind) {
       case 'flame': {
         const big = power > 0.85 && pat === 'all';
-        each([...FLAMES], (s, at, i) => this.fire.jet(at, s.x, s.y, s.z, 10.5 + 8 * power, dur, seed + i));
-        if (big || pat === 'center') FLAMES_UP.forEach((s, i) => this.fire.jet(t + 0.02, s.x, s.y, s.z, 11 + 7 * power, dur, seed + i + 5));
+        each(F.flames, (s, at, i) => this.fire.jet(at, s.x, s.y, s.z, (10.5 + 8 * power) * H, dur, seed + i));
+        if (big || pat === 'center') F.flamesUp.forEach((s, i) => this.fire.jet(t + 0.02, s.x, s.y, s.z, (11 + 7 * power) * H, dur, seed + i + 5));
         this.smoke = sat(this.smoke + 0.08);
         break;
       }
       case 'fireball':
-        each(BALLS, (s, at, i) => this.fire.ball(at, s.x, s.y, s.z, 19 + 7 * power, seed + i));
+        each(F.balls, (s, at, i) => this.fire.ball(at, s.x, s.y, s.z, (19 + 7 * power) * H, seed + i));
         this.smoke = sat(this.smoke + 0.12);
         break;
       case 'co2':
-        each(CO2S, (s, at, i) => this.fire.jetCo2(at, s.x, s.y, s.z, 12.5 + 6 * power, dur, s.u * 0.1, 0.06, seed + i));
+        each(F.co2, (s, at, i) => this.fire.jetCo2(at, s.x, s.y, s.z, (12.5 + 6 * power) * H, dur, s.u * 0.1, 0.06, seed + i));
         this.smoke = sat(this.smoke + 0.14);
         break;
       case 'spark': {
         const small = pat === 'runway';
         const cold = hash1(seed * 0.37) < 0.35;
-        each(SPARKS, (s, at, i) => {
+        each(F.sparks, (s, at, i) => {
           this.sparks.add({
             kind: SPARK.fountain, x: s.x, y: s.y, z: s.z, dx: small ? 0 : s.u * 0.06, dy: 1, dz: 0.03, t0: at, end: at + dur, color: cold ? SILVER : [1, 0.68, 0.3], color2: GOLD,
-            speed: (small ? 12 : 18.5) * (0.62 + 0.5 * power), spread: 0.15, life: small ? 1 : 1.35, drag: 1.05, gravity: 0.85, trail: 0.055, width: 0.017, bright: 3.4, count: small ? 210 : 300, seed: seed + i * 13,
+            speed: (small ? 12 : 18.5) * (0.62 + 0.5 * power) * S, spread: 0.15, life: (small ? 1 : 1.35) * S, drag: 1.05 / S, gravity: 0.85, trail: 0.055, width: 0.017, bright: 3.4, count: small ? 210 : 300, seed: seed + i * 13,
           });
-          this.glow(at, at + dur, 0.35, s.x, s.y + 4, s.z, [1, 0.66, 0.32], (small ? 0.16 : 0.26) * power, false);
+          this.glow(at, at + dur, 0.35, s.x, s.y + 4 * H, s.z, [1, 0.66, 0.32], (small ? 0.16 : 0.26) * power, false);
         });
         break;
       }
       case 'waterfall': {
+        const W = F.fall;
+        if (!W) return;
         for (let i = 0; i < 12; i++) {
-          const x = -30 + (60 * (i + 0.5)) / 12;
-          const y = 38.2 * Math.sqrt(1 - (x / 47) ** 2) - 0.8;
+          const x = -W.half + (2 * W.half * (i + 0.5)) / 12;
+          const y = W.y(x);
           this.sparks.add({
-            kind: SPARK.line, x, y, z: -43.4, dx: 2.6, dy: 0, dz: 0, t0: t + Math.abs(i - 5.5) * 0.09, end: t + dur, color: [1, 0.78, 0.46], color2: GOLD,
-            speed: 0, spread: 0, life: 2.7, drag: 0.55, gravity: 0.62, trail: 0.07, width: 0.02, bright: 2.7, count: 300, seed: seed + i * 7,
+            kind: SPARK.line, x, y, z: W.z, dx: (W.half * 2.6) / 30, dy: 0, dz: 0, t0: t + Math.abs(i - 5.5) * 0.09, end: t + dur, color: [1, 0.78, 0.46], color2: GOLD,
+            speed: 0, spread: 0, life: 2.7 * S, drag: 0.55, gravity: 0.62, trail: 0.07, width: 0.02, bright: 2.7, count: 300, seed: seed + i * 7,
           });
-          this.glow(t, t + dur, 0.8, x, 20, -43, [1, 0.74, 0.4], 0.32, false);
+          this.glow(t, t + dur, 0.8, x, W.glowY, W.z + 0.4, [1, 0.74, 0.4], 0.32, false);
         }
         this.smoke = sat(this.smoke + 0.15);
         break;
       }
       case 'comet': {
         const col = r.chance(0.5) ? GOLD : c[1];
-        each(COMETS, (s, at, i) => {
+        each(F.comets, (s, at, i) => {
           const lean = s.u * (pat === 'center' ? 0.9 : 0.5);
           this.sparks.add({
-            kind: SPARK.comet, x: s.x, y: s.y, z: s.z, dx: lean, dy: 1, dz: -0.08, t0: at + i * gap, end: at + i * gap + 1.5, color: i % 2 ? col : SILVER, color2: GOLD,
-            speed: 44 * (0.8 + 0.25 * power), spread: 0, life: 1.5, drag: 0.55, gravity: 0.7, trail: 0.12, width: 0.06, bright: 5, count: 260, seed: seed + i * 11,
+            kind: SPARK.comet, x: s.x, y: s.y, z: s.z, dx: lean, dy: 1, dz: -0.08, t0: at + i * gap, end: at + i * gap + 1.5 * S, color: i % 2 ? col : SILVER, color2: GOLD,
+            speed: 44 * (0.8 + 0.25 * power) * S, spread: 0, life: 1.5 * S, drag: 0.55 / S, gravity: 0.7, trail: 0.12, width: 0.06, bright: 5, count: 260, seed: seed + i * 11,
           });
-          this.glow(at, at + 0.5, 0.5, s.x + lean * 20, 20, s.z, col, 0.35, false);
+          this.glow(at, at + 0.5, 0.5, s.x + lean * 20 * H, 20 * H, s.z, col, 0.35, false);
         });
         break;
       }
@@ -196,16 +178,12 @@ export class Effects {
       case 'streamer': {
         this.confetti.setColors([c[0], c[1], c[2]]);
         const paper = kind === 'confetti';
-        const guns: [number, number, number, number, number, number][] = [
-          [-34, 2.6, -36, 0.22, 1, 0.62], [34, 2.6, -36, -0.22, 1, 0.62], [-21, 2.6, -36, 0.05, 1, 0.75], [21, 2.6, -36, -0.05, 1, 0.75], [-9, 2.6, -36, -0.12, 1, 0.85], [9, 2.6, -36, 0.12, 1, 0.85],
-          [-5.8, 2, -4, -0.7, 1, 0.1], [5.8, 2, -4, 0.7, 1, 0.1], [-3.6, 2, 0.6, -0.4, 1, 0.55], [3.6, 2, 0.6, 0.4, 1, 0.55],
-        ];
-        if (paper) guns.push([-25, 13.2, 14, -0.45, 1, 0.3], [25, 13.2, 14, 0.45, 1, 0.3], [-25, 13.2, 14, 0.4, 1, -0.3], [25, 13.2, 14, -0.4, 1, -0.3]);
-        guns.forEach((g, i) =>
+        F.guns.forEach((g, i) => {
+          if (g.paperOnly && !paper) return;
           this.confetti.shoot(paper ? 'flakes' : 'ribbons', {
-            x: g[0], y: g[1], z: g[2], dx: g[3], dy: g[4], dz: g[5], t0: t + (paper ? 0 : r.range(0, 0.12)), dur: paper ? Math.max(0.3, dur) : 0.12, speed: paper ? 25 + 7 * power : 27, seed: seed + i * 29, count: paper ? 850 : 28,
-          }),
-        );
+            x: g.at[0], y: g.at[1], z: g.at[2], dx: g.to[0], dy: g.to[1], dz: g.to[2], t0: t + (paper ? 0 : r.range(0, 0.12)), dur: paper ? Math.max(0.3, dur) : 0.12, speed: (paper ? 25 + 7 * power : 27) * S, seed: seed + i * 29, count: Math.round((paper ? 850 : 28) * Math.min(1, 14 / F.guns.length)),
+          });
+        });
         break;
       }
     }
@@ -213,14 +191,16 @@ export class Effects {
   }
 
   private volley(t: number, power: number, r: Rng, seed: number) {
+    const V = site.fx.shells;
+    if (!V) return;
     const n = Math.round(3 + 4 * power);
     const c = this.pal;
     const theme = r.int(0, 7);
     for (let i = 0; i < n; i++) {
       const u = n > 1 ? (i / (n - 1)) * 2 - 1 : 0;
-      const x = u * r.range(62, 104);
-      const z = -128 - r.range(0, 46);
-      const y = 92 + r.range(-8, 26) * (1 - 0.35 * Math.abs(u));
+      const x = u * r.range((V.half * 62) / 104, V.half);
+      const z = V.z - r.range(0, 46);
+      const y = V.y + r.range(-8, 26) * (1 - 0.35 * Math.abs(u));
       const at = t + 1.5 + (i ? r.range(0, 0.5) * (theme === 6 ? 0 : 1) : 0);
       const pat = theme === 0 ? BREAK.willow : theme === 1 ? (i % 2 ? BREAK.ring : BREAK.peony) : theme === 2 ? BREAK.chrysanthemum : theme === 3 ? BREAK.palm : theme === 4 ? BREAK.crackle : theme === 5 && i === Math.floor(n / 2) ? BREAK.heart : r.pick([BREAK.peony, BREAK.chrysanthemum, BREAK.ring, BREAK.peony]);
       const col: RGB = pat === BREAK.willow ? GOLD : r.pick([c[0], c[1], c[2], c[0]]);
@@ -257,6 +237,8 @@ export class Effects {
   /** Per-frame drawing: anything that depends on the camera or lights other things. */
   emit(time: number, cam: THREE.PerspectiveCamera, height: number, run: Runner, spb: number, beams: Beams, map: LightMap, flares: Flares) {
     const px = (Math.tan((cam.fov * Math.PI) / 360) * 1.4) / height;
+    const H = site.fx.size;
+    this.fire.size = H;
     this.fire.update(time, cam.position, map);
     this.sparks.update(time, px);
     this.confetti.update(time, px);
@@ -301,13 +283,13 @@ export class Effects {
         wy += q.y * l;
         wz += q.z * l;
         ws += l;
-        map.glow(q.x, q.z + 2, 7, q.r * e * 0.9, q.g * e * 0.9, q.b * e * 0.9);
+        map.glow(q.x, q.z + 2 * H, 7 * H, q.r * e * 0.9, q.g * e * 0.9, q.b * e * 0.9);
       }
     }
     const P = U.uSrcPos.value;
     const C = U.uSrcCol.value;
     C[SRC.pyro].set(r, g, b);
-    if (ws > 0.001) P[SRC.pyro].set(clamp(wx / ws, -30, 30), clamp(wy / ws, 4, 24), wz / ws, 8);
+    if (ws > 0.001) P[SRC.pyro].set(clamp(wx / ws, -30 * H, 30 * H), clamp(wy / ws, 4 * H, 24 * H), wz / ws, site.src.pyro[3]);
     C[SRC.sky].set(sr, sg, sb).multiplyScalar(0.9);
     if (ss > 0.001) P[SRC.sky].set(sx / ss, sy / ss, sz / ss, 42);
   }

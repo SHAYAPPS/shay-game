@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import {
-  ARCH, BOWL, BSTAGE, bowlAt, bowlLength, castBeam, CATWALK, DECK, DELAY, HALO, IMAG, LADDER, RISER1, ROOF_TRUSS, surfaceY,
-} from './layout';
-import { archY, ladderTop, ladderX, ladderZ, type Stage } from './Stage';
+import { site, type Face, type HaloRing, type P3 } from './site';
 import { pick } from '../render/shared';
 import { G_COMMON, G_LIGHT } from '../render/glsl';
 import type { Beams } from '../fx/Beams';
@@ -16,7 +13,7 @@ export const GROUPS = [
 export type GroupName = (typeof GROUPS)[number];
 export type Kind = 'beam' | 'spot' | 'wash' | 'sky' | 'follow';
 
-interface Optics {
+export interface Optics {
   r0: number;
   tan: number;
   soft: number;
@@ -102,10 +99,13 @@ export class Rig {
   prismLimit = 900;
   /** Motor speed: 1 is flat out, lower is graceful. */
   motor = 1;
+  private readonly optics = {} as Record<Kind, Optics>;
 
-  constructor(private readonly stage: Stage) {
+  /** `hang` puts every lamp of the current site in its place. */
+  constructor(hang: (rig: Rig) => void, private readonly halos: HaloRing[] = []) {
     for (const g of GROUPS) this.groups[g] = [];
-    this.place();
+    for (const k in OPTICS) this.optics[k as Kind] = { ...OPTICS[k as Kind], ...site.optics?.[k as Kind] };
+    hang(this);
     for (const g of GROUPS) {
       const list = this.groups[g];
       list.forEach((f) => (f.v = clamp(f.v, 0, 1)));
@@ -148,7 +148,7 @@ export class Rig {
     this.panels.frustumCulled = false;
   }
 
-  private add(group: GroupName, kind: Kind, x: number, y: number, z: number, mount: [number, number, number], u: number, v = 0, speed = 1): Fixture {
+  add(group: GroupName, kind: Kind, x: number, y: number, z: number, mount: P3, u: number, v = 0, speed = 1): Fixture {
     const f = new Fixture(group, kind, this.groups[group].length, this.all.length, speed);
     f.x = x; f.y = y; f.z = z;
     f.u = u; f.v = v;
@@ -160,185 +160,20 @@ export class Rig {
     this.all.push(f);
     return f;
   }
-
-  private place() {
-    const UP: [number, number, number] = [0, 1, 0];
-    const DN: [number, number, number] = [0, -1, 0];
-
-    HALO.r.forEach((r, k) => {
-      const n = HALO.n[k];
-      for (let i = 0; i < n; i++) {
-        const a = ((i + 0.5) / n) * Math.PI * 2;
-        const f = this.add(`halo${k}` as GroupName, 'beam', Math.cos(a) * r, 0, Math.sin(a) * r, DN, Math.cos(a), k / 2, 1.1);
-        f.a = a;
-        f.col = i;
-        f.row = k;
-      }
-    });
-
-    ROOF_TRUSS.z.forEach((z, t) => {
-      for (let i = 0; i < 12; i++) {
-        const x = -19.25 + i * 3.5;
-        const u = x / 19.25;
-        const y = ROOF_TRUSS.y - 0.85;
-        const mixed = t === 0 || t === 2;
-        const g: GroupName = mixed ? (i % 2 ? 'spot' : 'wash') : 'roof';
-        const f = this.add(g, g === 'roof' ? 'beam' : (g as Kind), x, y, z, DN, u, t / 3);
-        f.col = i;
-        f.row = t;
-      }
-    });
-
-    for (const s of [-1, 1])
-      for (let k = 0; k < LADDER.count; k++) {
-        const top = ladderTop(k) - 0.6;
-        for (let r = 0; r < LADDER.rows; r++) {
-          const y = 4.4 + ((top - 4.4) * r) / (LADDER.rows - 1);
-          const f = this.add('ladder', 'beam', s * ladderX(k), y, ladderZ(k) + 0.62, [0, 0, 1], (s * (k + 1)) / LADDER.count, r / (LADDER.rows - 1));
-          f.col = s < 0 ? LADDER.count - 1 - k : LADDER.count + k;
-          f.row = r;
-        }
-      }
-
-    for (let i = 0; i < 26; i++) {
-      const s = i < 13 ? -1 : 1;
-      const k = i < 13 ? 12 - i : i - 13;
-      const x = s * (3.6 + k * 2.95);
-      const f = this.add('floor', 'beam', x, DECK.y + 0.42, -39.6 - Math.abs(x) * 0.02, UP, x / 39, 0);
-      f.col = i;
-    }
-
-    for (let i = 0; i < 8; i++) {
-      const s = i < 4 ? -1 : 1;
-      const x = s * (9.4 + (i % 4) * 3.1);
-      const f = this.add('riser', 'beam', x, RISER1.y + 0.42, RISER1.z1 - 0.7, UP, x / 20, 0);
-      f.col = i;
-    }
-    for (let i = 0; i < 16; i++) {
-      const x = -18.75 + i * 2.5;
-      const f = this.add('riser', 'beam', x, RISER1.y + 0.42 + (Math.abs(x) < 7.5 ? 1.2 : 0), -57.2 + (Math.abs(x) < 7.5 ? 2.6 : 0), UP, x / 19, 1);
-      f.col = i;
-      f.row = 1;
-    }
-
-    const NA = 40;
-    for (let i = 0; i < NA; i++) {
-      // Even spacing along the arch, not along x.
-      const t = (i + 0.5) / NA;
-      const a = Math.PI * (0.035 + 0.93 * t);
-      const c = Math.cos(a);
-      const x = -Math.sign(c) * ARCH.half * Math.pow(Math.abs(c), 2 / 2.6);
-      const y = archY(x);
-      const l = Math.hypot(x / ARCH.half, (y / ARCH.top) * 0.9) || 1;
-      const nx = -(x / ARCH.half) / l;
-      const ny = (-(y / ARCH.top) * 0.9) / l;
-      const f = this.add('arch', 'beam', x + nx * 1.5, y + ny * 1.5, ARCH.frontZ + 0.3, [nx, ny, 0], x / ARCH.half, y / ARCH.top);
-      f.a = a;
-      f.col = i;
-    }
-
-    for (let i = 0; i < 16; i++) {
-      const u = (i - 7.5) / 7.5;
-      const f = this.add('sky', 'sky', u * 62, 1.9, -74 - 12 * (1 - u * u), UP, u, 0, 0.5);
-      f.col = i;
-    }
-    const Lr = bowlLength(BOWL.roof.d1 - 3);
-    for (let i = 0; i < 14; i++) {
-      const s = ((i + 0.5) / 14) * Lr;
-      const b = bowlAt(s, BOWL.roof.d1 - 3);
-      const f = this.add('sky', 'sky', b.x, BOWL.roof.y1 + 2, b.z, UP, clamp(b.x / 110, -1, 1), 1, 0.5);
-      f.a = Math.atan2(b.nz, b.nx);
-      f.col = i;
-      f.row = 1;
-    }
-
-    const Li = bowlLength(BOWL.roof.d0 + 1.2);
-    for (let i = 0; i < 52; i++) {
-      const s = 4 + ((i + 0.5) / 52) * (Li - 8);
-      const b = bowlAt(s, BOWL.roof.d0 + 1.2);
-      const f = this.add('rim', 'beam', b.x, BOWL.roof.y0 - 3, b.z, DN, (i - 25.5) / 25.5, 0.5);
-      f.a = Math.atan2(b.nz, b.nx);
-      f.col = i;
-    }
-
-    DELAY.forEach((d, k) => {
-      for (let i = 0; i < 6; i++) {
-        const x = d.x - 2.1 + (i % 3) * 2.1;
-        const up = i < 3;
-        const f = this.add('delay', 'beam', x, up ? 16.85 : 15.0, d.z, up ? UP : DN, k ? 1 : -1, up ? 1 : 0);
-        f.col = k * 3 + (i % 3);
-        f.row = up ? 1 : 0;
-      }
-    });
-
-    for (const s of [-1, 1])
-      for (let i = 0; i < 8; i++) {
-        const z = -34.4 + i * 3.1;
-        const f = this.add('runway', 'beam', s * (CATWALK.half + 0.62), 1.2, z, UP, s * 0.2, i / 11);
-        f.col = i;
-      }
-    for (let i = 0; i < 12; i++) {
-      const a = -Math.PI / 2 + 0.62 + (i / 11) * (Math.PI * 2 - 1.24);
-      const f = this.add('runway', 'beam', BSTAGE.x + Math.cos(a) * (BSTAGE.r + 0.7), 1.2, BSTAGE.z + Math.sin(a) * (BSTAGE.r + 0.7), UP, Math.cos(a) * 0.35, 1);
-      f.a = a;
-      f.row = 1;
-      f.col = i;
-    }
-
-    for (const s of [-1, 1])
-      for (let i = 0; i < 4; i++) {
-        const x = s * (IMAG.x - 4.5 + i * 3);
-        const f = this.add('tower', 'beam', x, IMAG.y + IMAG.h / 2 + 3.6, IMAG.z - 0.9, UP, s * (0.9 + i * 0.03), 1);
-        f.col = i;
-      }
-    for (const s of [-1, 1])
-      for (let i = 0; i < 4; i++) {
-        const f = this.add('wash', 'wash', s * (IMAG.x - 4.5 + i * 3), IMAG.y + IMAG.h / 2 + 1.0, IMAG.z + 0.1, DN, s, 1);
-        f.row = 9;
-        f.col = i;
-      }
-
-    for (const [x, z] of [[-24, 77], [24, 77], [-58, 44], [58, 44]]) this.add('follow', 'follow', x, 54, z, DN, Math.sign(x), 0, 0.35);
-
-    // Strobe and blinder panels.
-    const strobe = (x: number, y: number, z: number, yaw: number, pitch: number, zone: Panel['zone'], u: number, v: number, w = 0.72, h = 0.34) =>
-      this.strobes.push({ x, y, z, yaw, pitch, w, h, kind: 0, zone, u, v, level: 0, r: 1, g: 1, b: 1 });
-    const blinder = (x: number, y: number, z: number, yaw: number, pitch: number, zone: Panel['zone'], u: number, v: number) =>
-      this.blinders.push({ x, y, z, yaw, pitch, w: 1.15, h: 0.62, kind: 1, zone, u, v, level: 0, r: 1, g: 0.55, b: 0.2 });
-    for (const s of [-1, 1])
-      for (let k = 0; k < LADDER.count; k++) {
-        const top = ladderTop(k) - 0.6;
-        for (let r = 0; r < 4; r++) {
-          const y = 4.4 + ((top - 4.4) * (r + 0.5)) / 4;
-          strobe(s * ladderX(k), y, ladderZ(k) + 0.42, 0, 0, 'ladder', (s * (k + 1)) / LADDER.count, r / 3);
-        }
-      }
-    for (let i = 0; i < 11; i++) strobe(-17.5 + i * 3.5, ROOF_TRUSS.y - 0.6, ROOF_TRUSS.z[0] + 0.3, 0, 0.35, 'roof', (i - 5) / 5, 0);
-    for (let i = 0; i < 13; i++) {
-      const x = -39 + i * 6.5;
-      strobe(x, archY(x) - 1.35, ARCH.frontZ + 1.0, 0, 0.3, 'arch', x / 39, archY(x) / ARCH.top, 0.9, 0.42);
-    }
-    for (let i = 0; i < 10; i++) {
-      const x = -18 + i * 4;
-      if (Math.abs(x) < 8) continue;
-      strobe(x, RISER1.y - 0.62, RISER1.z1 + 0.12, 0, 0, 'riser', x / 18, 0);
-    }
-    for (let i = 0; i < 6; i++) blinder(-15 + i * 6, ROOF_TRUSS.y + 0.9, ROOF_TRUSS.z[0] + 0.4, 0, 0.42, 'roof', (i - 2.5) / 2.5, 0);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 3; i++) blinder(s * (IMAG.x - 7.1), 9 + i * 4.4, IMAG.z + 0.2, -s * 0.2, 0.05, 'tower', s, i / 2);
-      for (let i = 0; i < 3; i++) blinder(s * (IMAG.x + 7.1), 9 + i * 4.4, IMAG.z - 1.4, -s * 0.5, 0.05, 'tower', s, i / 2);
-      const ax = 27;
-      blinder(s * ax, archY(ax) - 1.9, ARCH.frontZ + 1.1, 0, 0.35, 'arch', s * 0.6, 1);
-      blinder(s * 40, archY(40) - 1.9, ARCH.frontZ + 1.1, 0, 0.3, 'arch', s * 0.9, 0.6);
-    }
-    for (const d of DELAY) for (const k of [-1, 1]) blinder(d.x + k * 1.6, 15.9, d.z + 0.4, 0, 0.3, 'delay', Math.sign(d.x), 0);
+  /** LED strobe plate. */
+  strobe(x: number, y: number, z: number, yaw: number, pitch: number, zone: Panel['zone'], u: number, v: number, w = 0.72, h = 0.34) {
+    this.strobes.push({ x, y, z, yaw, pitch, w, h, kind: 0, zone, u, v, level: 0, r: 1, g: 1, b: 1 });
+  }
+  /** Pair of tungsten blinders. */
+  blinder(x: number, y: number, z: number, yaw: number, pitch: number, zone: Panel['zone'], u: number, v: number, w = 1.15, h = 0.62) {
+    this.blinders.push({ x, y, z, yaw, pitch, w, h, kind: 1, zone, u, v, level: 0, r: 1, g: 0.55, b: 0.2 });
   }
 
   /** Move heads towards their targets with real motor limits, and carry the halo lights along. */
   update(dt: number) {
     const v = this.tmp;
-    for (let k = 0; k < 3; k++) {
-      const ring = this.stage.halos[k];
+    for (let k = 0; k < this.halos.length; k++) {
+      const ring = this.halos[k];
       const m = ring.group.matrixWorld;
       const e = m.elements;
       for (const f of this.groups[`halo${k}` as GroupName]) {
@@ -386,9 +221,10 @@ export class Rig {
     const len = this.aLens.array as Float32Array;
     let prisms = 0;
     let rr = 0, rg = 0, rb = 0;
+    const gain = site.gain;
     for (const f of this.all) {
       const i = f.id;
-      const o = OPTICS[f.kind];
+      const o = this.optics[f.kind];
       pos[i * 4] = f.x; pos[i * 4 + 1] = f.y; pos[i * 4 + 2] = f.z; pos[i * 4 + 3] = o.size;
       dir[i * 3] = f.dx; dir[i * 3 + 1] = f.dy; dir[i * 3 + 2] = f.dz;
       mnt[i * 3] = f.mx; mnt[i * 3 + 1] = f.my; mnt[i * 3 + 2] = f.mz;
@@ -401,8 +237,8 @@ export class Rig {
       const lens = 0.29 * o.size;
       const px = f.x + f.dx * lens, py = f.y + f.dy * lens, pz = f.z + f.dz * lens;
       const tan = o.tan * f.zoom;
-      const reach = castBeam(px, py, pz, f.dx, f.dy, f.dz, o.len);
-      const flux = o.flux * L;
+      const reach = site.castBeam(px, py, pz, f.dx, f.dy, f.dz, o.len);
+      const flux = o.flux * L * gain.beam;
       const R = f.r * flux, G = f.g * flux, B = f.b * flux;
       rr += f.r * L * o.flux; rg += f.g * L * o.flux; rb += f.b * L * o.flux;
 
@@ -410,11 +246,17 @@ export class Rig {
         if (rch >= o.len) return;
         const hx = px + dx * rch, hy = py + dy * rch, hz = pz + dz * rch;
         const rad = o.r0 + tn * rch;
-        const up = surfaceY(hx, hz) > 1 ? 0.8 : 1;
-        const e = (Math.max(Math.abs(dy), 0.3) * up * Math.exp(-rch * o.decay * 0.35)) / (Math.PI * Math.max(rad * rad, 0.09));
-        const k = Math.min(e, 1.6) * (f.kind === 'wash' ? 9 : 5);
-        void hy;
-        map.spot(hx, hz, dx, dy, dz, rad * (f.kind === 'wash' ? 1.15 : 1), r * k, g * k, b * k, f.kind === 'wash' ? 0.95 : 0.35, gobo, f.rot);
+        const wide = f.kind === 'wash';
+        const face = site.face ? site.face(hx, hy, hz) : -1;
+        const air = Math.exp(-rch * o.decay * 0.35) / (Math.PI * Math.max(rad * rad, 0.09));
+        if (face >= 0) {
+          const k = Math.min(air, 1.6) * (wide ? 9 : 5) * gain.spot;
+          map.wall(face as Face, hx, hy, hz, dx, dy, dz, rad * (wide ? 1.15 : 1), r * k, g * k, b * k, wide ? 0.95 : 0.35, gobo, f.rot);
+          return;
+        }
+        const up = site.surfaceY(hx, hz) > 1 ? 0.8 : 1;
+        const k = Math.min(Math.max(Math.abs(dy), 0.3) * up * air, 1.6) * (wide ? 9 : 5) * gain.spot;
+        map.spot(hx, hz, dx, dy, dz, rad * (wide ? 1.15 : 1), r * k, g * k, b * k, wide ? 0.95 : 0.35, gobo, f.rot);
       };
 
       if (f.prism > 1 && f.kind === 'beam' && prisms + f.prism < this.prismLimit) {
@@ -434,7 +276,7 @@ export class Rig {
           let dx = f.dx + ax * c + bx * s, dy = f.dy + ay * c + by * s, dz = f.dz + az * c + bz * s;
           const m = Math.hypot(dx, dy, dz);
           dx /= m; dy /= m; dz /= m;
-          const rch = castBeam(px, py, pz, dx, dy, dz, o.len);
+          const rch = site.castBeam(px, py, pz, dx, dy, dz, o.len);
           beams.push(px, py, pz, dx, dy, dz, R * share, G * share, B * share, o.r0 * 0.6, tan * 0.62, Math.min(rch, o.len), o.soft, o.patchy, o.decay);
           land(dx, dy, dz, rch, R * share, G * share, B * share, tan * 0.62, -1);
         }

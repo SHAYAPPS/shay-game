@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { ARCH, BSTAGE, CATWALK, DECK, DELAY, DJ, FOH, HALO, IMAG, LADDER, RISER1, RISER2, ROOF_TRUSS, SCREEN, WING } from './layout';
 import { Geo, V3 } from './geo';
+import type { HaloRing } from './site';
 import { venueMaterial } from './material';
 import { STRIP, StripBuilder } from './Strips';
 import { G_LEDMASK, ledMaterial, ledPanel, mergePanels } from '../screens/surface';
@@ -18,15 +19,6 @@ export const archY = (x: number, top = ARCH.top, half = ARCH.half) =>
 export const ladderX = (k: number) => LADDER.x0 + k * LADDER.step;
 export const ladderTop = (k: number) => (k < WING.count ? WING.tops[k] : 9.4) + 1.5;
 export const ladderZ = (k: number) => WING.z0 + (k - 0.5) * WING.zStep + 0.5;
-
-export interface HaloRing {
-  group: THREE.Group;
-  radius: number;
-  /** Set by the show: height offset and tilt. */
-  y: number;
-  tilt: number;
-  roll: number;
-}
 
 export class Stage {
   readonly group = new THREE.Group();

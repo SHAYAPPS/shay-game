@@ -60,7 +60,7 @@ export function makeAirlight(): THREE.Mesh {
       o.a *= .55;
     }`,
     {
-      ...pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient', 'uCam', 'uCamFwd', 'uVolScale'),
+      ...pick('tDepth', 'uNearFar', 'uNoise3', 'uWind', 'uHaze', 'uAir', 'uLightMap', 'uLmRect', 'uScreenAvg', 'uSrcPos', 'uSrcCol', 'uAmbient', 'uCam', 'uCamFwd', 'uVolScale'),
       uInvVP: { value: new THREE.Matrix4() },
       uFog: { value: 0.011 },
     },

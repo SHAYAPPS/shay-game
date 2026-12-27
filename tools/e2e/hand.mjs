@@ -122,8 +122,14 @@ async function computer() {
   same('colours can be held as well', (await on()).tint, 'Acid');
   await keyboard.up('v');
   same('and come back', (await on()).tint, 'Inferno');
+  // One set of colours for every automatic show, from the settings, must not cover what is pressed.
+  await app(() => window.headliner.set('colours', 'Emerald'));
+  await pause(120);
+  same('they win over the colours of the evening', await app(() => window.headliner.world.runner.pal.name), 'Inferno');
   await page.click('#tint-song');
   same('from the song', (await on()).tint, null);
+  await until('which is where the colours of the evening count', () => window.headliner.world.runner.pal.name === 'Emerald');
+  await app(() => window.headliner.set('colours', 'auto'));
 
   // ------------------------------------------------------------ lasers
   await tap('a');
@@ -186,8 +192,8 @@ async function computer() {
 
   // ------------------------------------------------------------ screens
   await tap('Slash');
-  await until('forty pictures', () => document.querySelector('.gallery:popover-open')?.querySelectorAll('.shot').length === 40);
-  await page.click('.shot[data-what="ocean"]');
+  await until('forty pictures', () => document.querySelector('.gallery:popover-open')?.querySelectorAll('.tile').length === 40);
+  await page.click('.tile[data-what="ocean"]');
   same('one of them is on the screens', (await on()).wall, 'ocean');
   ok('and the pictures are out of the way', await app(() => !document.querySelector('.gallery:popover-open')));
   await tap('Period');
@@ -432,7 +438,7 @@ async function fingers() {
 
 // ================================================================ live sound
 async function live() {
-  const wav = fixture.song('desk.wav', { from: 'afterglow', at: 45, len: 40, codec: ['-ac', '1', '-ar', '48000'] });
+  const wav = fixture.song('desk.wav', { from: 'afterglow', at: 60, len: 40, codec: ['-ac', '1', '-ar', '48000'] });
   const it = await open({ args: [`--use-file-for-fake-audio-capture=${wav}`] });
   const { page, app, until, start, click } = it;
   await start();
@@ -440,7 +446,13 @@ async function live() {
   await pause(300);
   await click('#live-mic');
   await until('the microphone is live', () => window.headliner.source === 'mic');
-  await app(() => void window.studio.open('hand'));
+  await app(() => {
+    const { fx } = window.headliner.world;
+    const trigger = fx.trigger.bind(fx);
+    window.shots = [];
+    fx.trigger = (kind, ...more) => (window.shots.push(kind), trigger(kind, ...more));
+    void window.studio.open('hand');
+  });
   await until('the desk opens for live sound', () => window.studio.name === 'hand' && document.querySelectorAll('.bank:not([hidden]) .hk[data-what]').length === 10);
   await until('music is heard', () => window.headliner.sig.playing, null, 15000);
   await page.keyboard.press('p', { delay: 30 });
@@ -448,6 +460,9 @@ async function live() {
   await until('pads work', () => { const r = window.headliner.world.runner; return r.cue?.look.name === window.headliner.hand.names.look && r.lasers.some((l) => l.kind === 'fan' && l.lv > 0.3); });
   ok('there is nothing to write down', await app(() => document.getElementById('hand-keep').disabled && getComputedStyle(document.querySelector('.keeping')).visibility === 'hidden'));
   await until('the desk says what it hears', () => /BPM|Finding/.test(document.getElementById('hand-ahead').textContent));
+  await until('the drop is felt', () => window.headliner.ear.moment === 'peak', null, 40000);
+  await pause(900);
+  same('and nothing goes off by itself', await app(() => window.shots), []);
   await page.click('#studio-play');
   await until('stop lets go of the microphone', () => window.headliner.source === 'songs');
   return it;

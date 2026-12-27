@@ -52,8 +52,13 @@ export class Takes {
   /** The song has gone, or the desk is being left. */
   close(): Reel | null {
     const r = this.now;
-    if (r) (r.take.stop(r.at), r.n++);
     this.now = null;
+    if (!r) return null;
+    r.take.stop(r.at);
+    r.n++;
+    // An evening can have many songs. Only those on which something was played are remembered.
+    const { id } = r.track;
+    if (!Takes.worth(r)) this.reels.delete(id);
     return r;
   }
   /** @returns true when the song has jumped to another place */

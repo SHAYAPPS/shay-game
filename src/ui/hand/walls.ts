@@ -18,7 +18,7 @@ export class Walls {
   private readonly bPics = h('button', { type: 'button', class: 'hk picture', id: 'screens-pictures', style: { '--led': '#8ad4ff' }, 'aria-haspopup': 'dialog', onclick: () => this.open(this.gallery, this.bPics) }, h('span', { class: 'face' }, this.pic), h('u', { 'aria-hidden': 'true' }), this.title, h('kbd', { 'aria-hidden': 'true' }));
   readonly el = h('div', { class: 'walls', role: 'group', 'aria-label': 'Big screens' }, this.bAuto, this.bPics, this.bWords);
 
-  private readonly grid = h('div', { class: 'shots' });
+  private readonly grid = h('div', { class: 'tiles' });
   private readonly gallery = h('div', { class: 'hand-pop gallery', popover: 'auto', role: 'dialog', 'aria-label': 'Pictures for the big screens' }, this.grid);
   private readonly input = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', dir: 'auto', 'aria-label': 'Your own words', placeholder: 'Your own words' });
   private readonly writer = h('form', {
@@ -87,7 +87,7 @@ export class Walls {
   private fill() {
     for (const i of PICTURES) {
       this.grid.append(h('button', {
-        type: 'button', class: 'shot', 'data-what': i.what, onclick: () => {
+        type: 'button', class: 'tile', 'data-what': i.what, onclick: () => {
           this.play.screen(this.play.wall?.what === i.what ? null : i.what);
           this.close();
         },

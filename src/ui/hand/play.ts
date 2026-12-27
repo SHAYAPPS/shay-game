@@ -186,6 +186,12 @@ export class Play {
     this.dusk = performance.now() + DUSK * this.show.sig.spb * 1000 + 400;
   }
 
+  /** The lamps have gone down, or nobody wants to wait for that. */
+  dawn() {
+    if (this.dusk && !this.show.hand.names.look) this.show.hand.drop('look');
+    this.dusk = 0;
+  }
+
   /** Back to the colours of the song. */
   bare() {
     this.takes.pressed(!this.show.hand.alone);
@@ -264,10 +270,7 @@ export class Play {
       this.flashes = this.flashes.filter((f) => f.end > now);
       this.sync(now);
     }
-    if (this.dusk && now > this.dusk) {
-      this.dusk = 0;
-      if (!this.show.hand.names.look) this.show.hand.drop('look');
-    }
+    if (this.dusk && now > this.dusk) this.dawn();
     const { beat } = this.show.sig;
     let out = false;
     for (const [what, end] of this.burning) if (end <= now) out = this.burning.delete(what);

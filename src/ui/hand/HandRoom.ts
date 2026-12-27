@@ -50,7 +50,7 @@ export class HandRoom implements Room {
   private readonly bNothing = this.choice('hand-nothing', 'Nothing', 'Only what you press comes on', true);
   private readonly bShow = this.choice('hand-show', 'The show', 'The show runs, and what you press lies on top', false);
   private readonly bTake = h('button', { type: 'button', class: 'soft', id: 'hand-take', title: 'Design a different show for this song', hidden: true, onclick: () => void this.show.restage() }, icon('again', 20), 'New take');
-  private readonly either = h('div', { class: 'either', role: 'radiogroup', 'aria-label': 'What runs by itself' }, this.bNothing, this.bShow);
+  private readonly either = h('div', { class: 'hand-either', role: 'radiogroup', 'aria-label': 'What runs by itself' }, this.bNothing, this.bShow);
   private readonly tabs = TABS.map(([id, name]) => h('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => this.turn(id) }, name));
   private readonly tabBar = h('div', { class: 'hand-tabs', role: 'tablist', 'aria-label': 'More of the desk' }, this.tabs);
   private readonly bMore = h('button', { type: 'button', class: 'hk plain', id: 'tint-more', title: 'More colours', onclick: () => this.tints.classList.toggle('second') }, h('b', null, 'More'));
@@ -216,6 +216,7 @@ export class HandRoom implements Room {
     this.alone = yes;
     this.show.hand.setAlone(yes);
     this.show.world.fx.auto = !yes;
+    this.play.dawn();
     this.render();
   }
   /** Put the few things that move about where this screen has room for them. */
@@ -256,9 +257,9 @@ export class HandRoom implements Room {
     body.addEventListener('pointerdown', (e) => {
       const q = padAt(e);
       if (!q || e.button) return;
+      play.press(q.p.item, `p${e.pointerId}`, q.p.flash, e.timeStamp);
       q.el.setPointerCapture(e.pointerId);
       if (e.pointerType === 'touch') navigator.vibrate?.(8);
-      play.press(q.p.item, `p${e.pointerId}`, q.p.flash, e.timeStamp);
     });
     window.addEventListener('pointerup', (e) => play.release(`p${e.pointerId}`, false, e.timeStamp));
     window.addEventListener('pointercancel', (e) => play.release(`p${e.pointerId}`, true, e.timeStamp));

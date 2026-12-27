@@ -112,9 +112,7 @@ export class Takes {
     if (!played.length) return;
     const own = show.shows.get(r.track.id);
     const under = lay && own ? own.clips : r.over && !own?.on ? recommend(r.grid.map, r.auto) : [];
-    const from = Math.min(...played.map((c) => c.t));
-    const to = Math.max(...played.map((c) => c.end));
-    show.shows.set(r.track.id, under.length ? overdub(under, played, [from, to]) : played);
+    show.shows.set(r.track.id, overdub(under, played));
     this.drop(r);
   }
   drop(r: Reel) {

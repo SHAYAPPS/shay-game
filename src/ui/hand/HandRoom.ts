@@ -60,8 +60,9 @@ export class HandRoom implements Room {
   private readonly master: HTMLElement;
   private shape: Shape | '' = '';
 
-  /** The room is open. */
+  /** The room is open, and since when. */
   private on = false;
+  private since = 0;
   /** Nothing runs by itself. */
   private alone = true;
   private map: SongMap | null = null;
@@ -115,6 +116,7 @@ export class HandRoom implements Room {
   enter() {
     if (!this.on) {
       this.on = true;
+      this.since = performance.now();
       this.play.reset();
       this.show.handsOn(true, this.alone);
       this.fader.value = 1;
@@ -266,6 +268,8 @@ export class HandRoom implements Room {
   key(e: KeyboardEvent, down: boolean): boolean {
     const code = plain(e.code);
     if (!down) return this.play.release(code, false, e.timeStamp);
+    // The key that has opened this room is not meant for the desk.
+    if (e.timeStamp < this.since) return true;
     // While the command key is held, a Mac does not tell when other keys are let go.
     if (e.key === 'Meta') this.play.letGo();
     if (e.ctrlKey || e.metaKey || e.altKey) return false;

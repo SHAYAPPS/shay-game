@@ -1,6 +1,6 @@
 # Headliner
 
-A concert game that runs in the browser. Go on tour: play the lights, the lasers and the fire by hand, on the beat, and work your way up from a small cellar club to a sold-out stadium. Or lean back and watch. Headliner learns any song you add, then plays a whole show to it: light beams, lasers, pyro, stage screens, dancers, a singing crowd of 53,309 and a camera crew.
+A concert game that runs in the browser. Go on tour: play the lights, the lasers and the fire by hand, on the beat, and work your way up from a small cellar club to a sold-out stadium. Or make your own show for any song: plan the lights on a timeline, or start them by hand. Or lean back and watch. Headliner learns every song you add, then plays a whole show to it: light beams, lasers, pyro, stage screens, dancers, a singing crowd of 53,309 and a camera crew.
 
 **[Play it in your browser](https://shayapps.github.io/shay-game/)**
 
@@ -23,7 +23,7 @@ npm install
 npm run dev
 ```
 
-Open the address it prints. **Go on tour** starts the game, **Start the show** plays a show to watch. Four demo songs are included, so there is something to play right away.
+Open the address it prints. **Go on tour** starts the game, **Free show** plays a show to watch and to change as you like. Four demo songs are included, so there is something to play right away.
 
 `npm run build` writes a finished copy to `dist/`. It is plain files, so any web host can serve it.
 
@@ -52,11 +52,35 @@ On a phone or tablet you tap the buttons.
 - **Put your set together.** Every song in the game can go in, also your own. Most crowds hope for something: a fast one, a slow one, a real drop, a song to sing along to.
 - **Mix like a DJ.** The songs of one show run into each other. They blend on the beat when their speeds fit, and change with one hard cut when they don't. The set list says which it will be.
 
-Easy, Normal and Hard can be changed before every show. To play a single song by hand, choose **Play it yourself** in the free show.
+Easy, Normal and Hard can be changed before every show. To play a single song for points, choose **Game** in the free show.
 
 | | |
 | --- | --- |
 | ![The tour poster and tonight's set at a festival](docs/tour.jpg) | ![The newspaper on the morning after a show](docs/review.jpg) |
+
+## Make your own show
+
+Put a song on in the free show and decide for yourself what happens on stage. There are two ways, and they go together.
+
+### Plan it
+
+![A song on the timeline, with its lights, colours, lasers and fire](docs/plan.jpg)
+
+Choose **Plan**. The song lies in front of you with rows for lights, colours, lasers and flashes, fire and confetti, and the screens.
+
+- **Drag an effect onto the song.** Everything on the shelf is ready-made: 28 looks for the whole rig, 18 sets of colours or your own three, lasers, strobes, flames, fireworks, confetti, pictures and your own words for the big screens. It snaps to the bars and beats of the song. The stage above shows it at once, also while the music is paused.
+- **Take advice.** Headliner has listened to the song, so it recommends something for every part. Take all of it and change what you like, or pick single pieces.
+- **Drop a whole moment.** A big drop, a build-up, phones up, a grand finale: several effects at once that belong together.
+
+Your show is saved by itself and plays whenever the song comes on. The automatic show is still there if you want it back.
+
+### Play it by hand
+
+![The light desk with pads for lights, colours, lasers and fire](docs/hand.jpg)
+
+Choose **By hand** and nothing happens until you press it. Every look, colour, laser, flash and flame has a pad and a key. Press for on and off, or hold for as long as you like. If you prefer, the show runs underneath and you only add to it.
+
+What you play is written down on the way. Keep it, and it becomes a plan you can go on polishing.
 
 ## Play your own music
 
@@ -90,11 +114,7 @@ Press **T** for a new take: the same song with a different show.
 
 The free show also plays in a club, a theatre, at a festival and in an arena. Pick the venue in the settings.
 
-## The lighting desk
-
-![The lighting desk open over the show](docs/desk.jpg)
-
-You can leave the show alone or play along. **Desk** has buttons for strobes, blinders, lasers, blackout and every effect, and lets you pick the colours.
+## Keys
 
 | Key | What it does |
 | --- | --- |
@@ -103,9 +123,10 @@ You can leave the show alone or play along. **Desk** has buttons for strobes, bl
 | P, N | Previous or next song |
 | ↑ ↓ | Volume |
 | M | Mute |
-| 1 to 0 | Lights and effects on the desk |
+| 1 to 0 | Strobe, blinders, lasers, white, dark, and effects on top of the show |
+| E, K | Plan the lights, play them by hand |
 | C | Next camera |
-| L, K, comma | Set list, desk, settings |
+| L, comma | Set list, settings |
 | F | Full screen |
 | R | Film the show to a video file |
 | T | New take of this show |
@@ -122,24 +143,28 @@ You can leave the show alone or play along. **Desk** has buttons for strobes, bl
 | --- | --- |
 | `src/game` | The tour, the notes to play, scoring and gear |
 | `src/audio` | Playback, mixing one song into the next, crowd sound, live listening, and the song analysis in `analysis/` |
-| `src/show` | The light looks, the palettes, the show designer and the runner that plays the plan |
+| `src/show` | The light looks, the palettes, the show designer, the clips of somebody's own show, and the runner that plays the plan |
 | `src/venue` | The five venues, stage, light rig, crowd and performers |
 | `src/fx` | Beams, lasers, fire, sparks, confetti, fireworks |
 | `src/screens` | Stage screen visuals, text and the live camera feed |
 | `src/camera` | The automatic camera director |
 | `src/render` | The picture pipeline: haze, bloom, exposure |
-| `src/ui`, `src/app`, `src/library` | Controls, the screens of the tour, settings, and the song and playlist library |
+| `src/ui`, `src/app`, `src/library` | Controls, the timeline and the light desk, the screens of the tour, settings, and the library of songs, playlists and own shows |
 | `tools` | Tests, and the programs that made the demo songs, crowd sound and fire |
 
 ### Tests
 
-The song analysis is checked against music with known answers:
+The song analysis is checked against music with known answers, and the rules of planning have a test of their own:
 
 ```bash
 node tools/test-analysis.ts
 ```
 
-The browser tests need [Playwright](https://playwright.dev) and [ffmpeg](https://ffmpeg.org). Give them the address the app is running at. There are seven: `library`, `playback`, `controls`, `live`, `tour`, `mix` and `kept`.
+```bash
+node tools/test-own.mjs
+```
+
+The browser tests need [Playwright](https://playwright.dev) and [ffmpeg](https://ffmpeg.org). Give them the address the app is running at. There are ten: `library`, `playback`, `controls`, `live`, `tour`, `mix`, `kept`, `studio`, `plan` and `hand`.
 
 ```bash
 node tools/e2e/playback.mjs http://localhost:5173/

@@ -127,9 +127,11 @@ export class SetList {
     const lib = this.show.library;
     if (!l) return;
     const others = lib.lists.filter((q) => !q.fixed && q !== l);
+    const own = this.show.shows.get(t.id);
     const items: (Item | null)[] = [
       { label: 'Play', run: () => void this.show.play(t.id, l.id) },
-      ...(import.meta.env.DEV ? [{ label: 'Plan the lights', note: this.show.shows.get(t.id) ? 'Go on with your own show' : 'Make your own show for this song', run: () => this.desk.plan(t) }] : []),
+      { label: 'Plan the lights', note: own ? 'Go on with your own show' : 'Make your own show for this song', run: () => this.desk.plan(t) },
+      ...(own ? [own.on ? { label: 'Play the automatic show', note: 'Your own one is kept', run: () => this.show.useOwn(false, t) } : { label: 'Play my own show', run: () => this.show.useOwn(true, t) }] : []),
       { label: 'New take', note: 'Design a different show for this song', run: () => (void this.show.restage(t), this.desk.toast(`New show for “${t.title}”`)) },
       null,
       ...others.slice(0, 8).map((q) => ({ label: `Add to ${q.name}`, run: () => this.desk.toast(lib.addTo(q, [t.id]) ? `Added to ${q.name}` : `Already in ${q.name}`) })),
@@ -157,7 +159,7 @@ export class SetList {
     if (!l) return;
     const songs = l.tracks.map((id) => lib.tracks.get(id)).filter((t): t is Track => !!t);
     const here = show.listId === l.id && show.source === 'songs' ? show.track?.id : '';
-    const sign = JSON.stringify([l.id, lib.lists.map((q) => [q.id, q.name]), here, show.studying, songs.map((t) => [t.id, t.title, t.artist, t.duration | 0, t.learned?.bpm])]);
+    const sign = JSON.stringify([l.id, lib.lists.map((q) => [q.id, q.name]), here, show.studying, songs.map((t) => [t.id, t.title, t.artist, t.duration | 0, t.learned?.bpm, show.ownOn(t)])]);
     if (sign === this.last && !force) return;
     this.last = sign;
 
@@ -187,7 +189,7 @@ export class SetList {
     li.append(
       h('button', { type: 'button', class: 'song', id: `song-${t.id}`, 'aria-current': on ? 'true' : undefined, onclick: () => void this.show.play(t.id, l.id) },
         h('b', { dir: 'auto' }, t.title),
-        t.artist ? h('i', { dir: 'auto' }, t.artist) : null,
+        t.artist || this.show.ownOn(t) ? h('i', null, h('bdi', null, t.artist), this.show.ownOn(t) ? h('span', null, t.artist ? ', your own show' : 'Your own show') : null) : null,
         h('em', null, k ? `${Math.round(k.bpm)}, ${KEY_NAMES[k.key]}${k.minor ? 'm' : ''}` : '', k ? h('br', null) : null, t.duration ? clockText(t.duration) : ''),
       ),
       h('button', { type: 'button', class: 'ic', id: `more-${t.id}`, 'aria-label': `Options for ${t.title}`, onclick: (e: Event) => this.songMenu(e.currentTarget as HTMLElement, t) }, icon('more', 22)),

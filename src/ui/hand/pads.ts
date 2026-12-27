@@ -24,6 +24,9 @@ export interface Lamp {
   self: boolean;
 }
 
+/** A picture that covers a key of any shape without being squashed. */
+export const face = (...pic: Node[]) => h('span', { class: 'face' }, h('span', { class: 'cover' }, ...pic));
+
 /** One key of the desk. */
 export class Pad {
   readonly el: HTMLButtonElement;
@@ -32,7 +35,7 @@ export class Pad {
   private lit = '';
 
   constructor(readonly item: Item, private readonly style: PadStyle = {}) {
-    const { code, face = 'plain', name = item.name } = style;
+    const { code, face: look = 'plain', name = item.name } = style;
     this.flash = !!style.flash;
     this.kbd = code ? h('kbd', { 'aria-hidden': 'true' }, cap(code)) : null;
     // "Laser" goes without saying where all the lasers are.
@@ -40,10 +43,10 @@ export class Pad {
     const words = h('b', null, kind ? h('i', null, kind) : null, h('span', null, rest));
     this.el = h(
       'button',
-      { type: 'button', class: `hk ${face}`, style: { '--led': item.led }, 'data-what': item.what, 'aria-label': name, 'aria-pressed': this.flash || item.row === 'fx' ? null : 'false' },
-      face === 'picture' ? h('span', { class: 'face' }, picture(item.row, item.what)) : face === 'swatch' ? h('span', { class: 'face', style: { background: tintPaint(item.what) } }) : null,
+      { type: 'button', class: `hk ${look}`, style: { '--led': item.led }, 'data-what': item.what, 'aria-label': name, 'aria-pressed': this.flash || item.row === 'fx' ? null : 'false' },
+      look === 'picture' ? face(picture(item.row, item.what)) : look === 'swatch' ? h('span', { class: 'face', style: { background: tintPaint(item.what) } }) : null,
       h('u', { 'aria-hidden': 'true' }),
-      face === 'swatch' ? null : words,
+      look === 'swatch' ? null : words,
       this.kbd,
     );
     this.print();

@@ -3,6 +3,7 @@ import { itemOf, ITEMS, nameOf, WORDS } from '../../show/catalogue';
 import { clamp } from '../../core/math';
 import { h } from '../dom';
 import { picture } from '../studio/pics';
+import { face } from './pads';
 import { cap, SCREENS_AUTO, SCREENS_PICTURES, SCREENS_WORDS } from './keys';
 import type { Play } from './play';
 
@@ -12,9 +13,9 @@ const PICTURES = ITEMS.filter((i) => i.row === 'wall' && i.what !== WORDS);
 export class Walls {
   private readonly bAuto = this.key('screens-auto', 'Automatic', 'The screens choose their pictures by themselves', SCREENS_AUTO, () => this.play.screen(null));
   private readonly bWords = this.key('screens-words', 'Words', 'Write your own words on the big screens', SCREENS_WORDS, () => this.words());
-  private readonly face = h('span', { class: 'face' });
+  private readonly pic = h('span', { class: 'cover' });
   private readonly title = h('b', null, 'Pictures');
-  private readonly bPics = h('button', { type: 'button', class: 'hk picture', id: 'screens-pictures', style: { '--led': '#8ad4ff' }, 'aria-haspopup': 'dialog', onclick: () => this.open(this.gallery, this.bPics) }, this.face, h('u', { 'aria-hidden': 'true' }), this.title, h('kbd', { 'aria-hidden': 'true' }));
+  private readonly bPics = h('button', { type: 'button', class: 'hk picture', id: 'screens-pictures', style: { '--led': '#8ad4ff' }, 'aria-haspopup': 'dialog', onclick: () => this.open(this.gallery, this.bPics) }, h('span', { class: 'face' }, this.pic), h('u', { 'aria-hidden': 'true' }), this.title, h('kbd', { 'aria-hidden': 'true' }));
   readonly el = h('div', { class: 'walls', role: 'group', 'aria-label': 'Big screens' }, this.bAuto, this.bPics, this.bWords);
 
   private readonly grid = h('div', { class: 'shots' });
@@ -84,7 +85,7 @@ export class Walls {
           this.play.screen(this.play.wall?.what === i.what ? null : i.what);
           this.close();
         },
-      }, h('span', { class: 'face' }, picture('wall', i.what)), h('span', null, i.name)));
+      }, face(picture('wall', i.what)), h('span', null, i.name)));
     }
     this.mark();
   }
@@ -115,7 +116,7 @@ export class Walls {
     if (what === this.shown) return;
     this.shown = what;
     const known = itemOf('wall', what);
-    this.face.replaceChildren(...(known ? [picture('wall', what)] : []));
+    this.pic.replaceChildren(...(known ? [picture('wall', what)] : []));
     this.title.textContent = known ? nameOf('wall', what) : 'Pictures';
     this.bPics.setAttribute('aria-label', known ? `Pictures. Now: ${known.name}` : 'Pictures');
   }

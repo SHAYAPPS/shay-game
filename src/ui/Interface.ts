@@ -8,16 +8,20 @@ import { clamp } from '../core/math';
 import { dropped, type Incoming, type Playlist, type Track } from '../library/library';
 import { css, inkOn, readable } from './colour';
 import type { Curtain } from './curtain';
-import { DeskPanel } from './desk';
 import { clockText, h, icon, plural, setIcon } from './dom';
 import { openMenu, showKeys } from './menu';
+import { QuickKeys } from './quick';
 import { SetList } from './setlist';
 import { SettingsPanel } from './settings';
 import type { RoomName } from './studio/room';
 import { parts, SECTION, Timeline, type Part } from './timeline';
 import { freeShow } from './venues';
 
-type PanelName = 'songs' | 'desk' | 'settings';
+type PanelName = 'songs' | 'settings';
+interface Action {
+  label: string;
+  run: () => void;
+}
 
 const STEPS = ['Listening', 'Finding the beat', 'Counting bars', 'Mapping sections', 'Marking the big moments', 'Designing the show'];
 const MOMENT: Record<Moment, string> = { quiet: 'Waiting for music', calm: 'Calm', groove: 'In the groove', build: 'Building up', peak: 'Full power' };
@@ -38,7 +42,7 @@ export class Interface {
   private readonly root = document.getElementById('ui')!;
   private readonly start = document.getElementById('start')!;
   private readonly setlist: SetList;
-  private readonly desk: DeskPanel;
+  private readonly quick: QuickKeys;
   private readonly settings: SettingsPanel;
   private readonly timeline: Timeline;
   private readonly recorder = new Recorder();
@@ -64,7 +68,6 @@ export class Interface {
   private readonly bFull = h('button', { type: 'button', class: 'ic', id: 'fullscreen' }, icon('full'));
   private readonly wSongs = this.word('Set list', 'word-songs', 'setlist', () => this.toggle('songs'));
   private readonly wCam = this.word('Camera', 'word-camera', null, () => this.cameras());
-  private readonly wDesk = this.word('Desk', 'word-desk', 'desk', () => this.toggle('desk'));
   private readonly wSet = this.word('Settings', 'word-settings', 'settings', () => this.toggle('settings'));
   private readonly wPlan = this.word('Plan', 'word-plan', null, () => this.onStudio('plan', null));
   private readonly wHand = this.word('By hand', 'word-hand', null, () => this.onStudio('hand', null));
@@ -97,7 +100,7 @@ export class Interface {
   constructor(private readonly show: Show, private readonly view: HTMLCanvasElement, private readonly curtain: Curtain) {
     const close = () => this.toggle(null);
     this.setlist = new SetList(show, { bring: (f, into) => void this.bring(f, into), live: (k) => void this.live(k), toast: (t, a) => this.toast(t, a), plan: (t) => this.onStudio('plan', t) });
-    this.desk = new DeskPanel(show, close);
+    this.quick = new QuickKeys(show);
     this.settings = new SettingsPanel(show, close, (m) => this.toast(m), () => this.guest || void freeShow(show, this.curtain));
     this.timeline = new Timeline((t) => show.seek(t));
     this.dock = h(
@@ -108,17 +111,16 @@ export class Interface {
       this.bar,
       this.timeline.el,
       h('div', { class: 'deck' },
-        h('div', { class: 'words' }, this.wSongs, this.wPlan, this.wHand, this.wDesk, this.wCam, this.wSet, this.wPlay),
+        h('div', { class: 'words' }, this.wSongs, this.wPlan, this.wHand, this.wCam, this.wSet, this.wPlay),
         h('div', { class: 'moves' }, this.bShuffle, this.bPrev, this.bPlay, this.bNext, this.bRepeat),
         h('div', { class: 'end' }, this.clock, this.bMute, this.volume, this.bRec, this.bFull),
       ),
     );
-    // Still being built: only visible while developing.
-    this.wPlan.hidden = this.wHand.hidden = !import.meta.env.DEV;
+    for (const w of [this.wPlan, this.wHand]) w.removeAttribute('aria-haspopup');
     this.root.className = 'before';
     // Closed panels cannot be reached by keyboard.
-    for (const el of [this.setlist.el, this.desk.el, this.settings.el]) el.inert = true;
-    this.root.append(this.dock, this.setlist.el, this.desk.el, this.settings.el, this.toasts, this.target);
+    for (const el of [this.setlist.el, this.settings.el]) el.inert = true;
+    this.root.append(this.dock, this.setlist.el, this.settings.el, this.toasts, this.target);
     new ResizeObserver(() => this.root.style.setProperty('--dockh', `${this.dock.offsetHeight}px`)).observe(this.dock);
 
     this.bPlay.onclick = () => void show.toggle();
@@ -193,7 +195,7 @@ export class Interface {
 
   toggle(p: PanelName | null) {
     this.open = this.open === p ? null : p;
-    for (const [n, el, w] of [['songs', this.setlist.el, this.wSongs], ['desk', this.desk.el, this.wDesk], ['settings', this.settings.el, this.wSet]] as const) {
+    for (const [n, el, w] of [['songs', this.setlist.el, this.wSongs], ['settings', this.settings.el, this.wSet]] as const) {
       const on = this.open === n;
       if (on !== el.classList.contains('open')) {
         if (!on && el.contains(document.activeElement)) w.focus({ preventScroll: true });
@@ -243,13 +245,11 @@ export class Interface {
     document.body.classList.add('idle');
   }
 
-  toast(text: string, action?: { label: string; run: () => void }, ms = action ? 9000 : 5200) {
-    const words = h('span', null, text);
+  toast(text: string, action?: Action | Action[], ms = action ? 9000 : 5200) {
+    const words = h('span', { dir: 'auto' }, text);
     const el = h('div', { class: 'toast' }, words);
     const gone = () => el.remove();
-    if (action) {
-      el.append(h('button', { type: 'button', onclick: () => (gone(), action.run()) }, action.label));
-    }
+    if (action) el.append(h('div', null, [action].flat().map((a) => h('button', { type: 'button', onclick: () => (gone(), a.run()) }, a.label))));
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();
     this.toasts.append(el);
     if (ms) setTimeout(gone, ms);
@@ -270,10 +270,18 @@ export class Interface {
         const first = r.tracks[0]?.id ?? r.list.tracks[0];
         const l = r.list;
         void navigator.storage?.persist?.().catch(() => {});
+        const one = r.tracks.length === 1 ? r.tracks[0] : null;
+        const plan = (t: Track) => ({ label: 'Plan the lights', run: () => this.onStudio('plan', t) });
         if (this.before || show.phase === 'idle') {
           this.begin();
           void show.play(first, l.id);
-        } else this.toast(r.tracks.length ? `${plural(r.tracks.length, 'song')} added to ${l.name}` : `Playlist ${l.name} added`, { label: 'Play now', run: () => void show.play(first, l.id) });
+          // Two ways to a show of one's own, right when the song is new.
+          if (one) this.toast(`The show for “${one.title}” runs by itself. Or make your own:`, [plan(one), { label: 'By hand', run: () => this.onStudio('hand', one) }], 15000);
+        } else {
+          const play = { label: 'Play now', run: () => void show.play(first, l.id) };
+          if (one) this.toast(`“${one.title}” added to ${l.name}`, this.guest ? [plan(one)] : [play, plan(one)], 12000);
+          else this.toast(r.tracks.length ? `${plural(r.tracks.length, 'song')} added to ${l.name}` : `Playlist ${l.name} added`, play);
+        }
         if (this.open !== 'songs' && !this.guest) this.toggle('songs');
         this.setlist.view(l.id);
         show.studyAhead(r.tracks.slice(1));
@@ -421,8 +429,7 @@ export class Interface {
       }
       const digit = /^(?:Digit|Numpad)(\d)$/.exec(e.code);
       if (digit && !this.before) {
-        const p = this.desk.byKey(digit[1]);
-        if (p && !e.repeat) this.desk.press(p, e.code);
+        if (!e.repeat) this.quick.press(digit[1], e.code);
         return;
       }
       if (d.mode === 'free' && FLY.has(e.code)) {
@@ -462,10 +469,14 @@ export class Interface {
             case 'KeyM': show.set('muted', !show.settings.muted); break;
             case 'KeyF': this.fullscreen(); return;
             case 'KeyL': this.toggle('songs'); break;
-            case 'KeyK': this.toggle('desk'); break;
+            case 'KeyE': this.onStudio('plan', null); break;
+            case 'KeyK': this.onStudio('hand', null); break;
             case 'Comma': this.toggle('settings'); break;
             case 'KeyR': if (!this.bRec.hidden) void this.film(); break;
-            case 'KeyT': if (show.map) (void show.restage(), this.toast('New take: the same song with a new show')); break;
+            case 'KeyT':
+              if (show.ownOn()) this.toast('Your own show is running for this song.', { label: 'Play the automatic show', run: () => show.useOwn(false) });
+              else if (show.map) (void show.restage(), this.toast('New take: the same song with a new show'));
+              break;
             case 'KeyC': {
               const i = CAMS.findIndex((c) => c[0] === show.settings.camera);
               const [m, name] = CAMS[(i + 1) % CAMS.length];
@@ -479,11 +490,11 @@ export class Interface {
     });
     window.addEventListener('keyup', (e) => {
       d.keys.delete(e.code);
-      this.desk.release(e.code);
+      this.quick.release(e.code);
     });
     window.addEventListener('blur', () => {
       d.keys.clear();
-      this.desk.letGo();
+      this.quick.letGo();
     });
   }
 
@@ -536,7 +547,7 @@ export class Interface {
       if (this.art.getAttribute('src') !== src) this.art.src = src;
     }
     const k = t?.learned;
-    const bits = live ? [] : [t?.artist, k && `${k.steady ? '' : 'about '}${Math.round(k.bpm)} BPM, ${KEY_NAMES[k.key]} ${k.minor ? 'minor' : 'major'}${k.drops ? `, ${plural(k.drops, k.style === 'electronic' ? 'drop' : 'big moment')}` : ''}`];
+    const bits = live ? [] : [t?.artist, show.ownOn(t) && 'Your own show', k && `${k.steady ? '' : 'about '}${Math.round(k.bpm)} BPM, ${KEY_NAMES[k.key]} ${k.minor ? 'minor' : 'major'}${k.drops ? `, ${plural(k.drops, k.style === 'electronic' ? 'drop' : 'big moment')}` : ''}`];
     this.facts.textContent = bits.filter(Boolean).join('. ');
 
     // Learning a song that is new to the show is worth watching; a known one takes a moment only.
@@ -585,7 +596,6 @@ export class Interface {
     this.bFull.title = full ? 'Leave full screen (F)' : 'Full screen (F)';
 
     if (this.open === 'songs' || this.before) this.setlist.render();
-    if (this.open === 'desk') this.desk.render();
     if (this.open === 'settings') this.settings.render();
     this.soonKey = '';
   }
@@ -666,7 +676,6 @@ export class Interface {
         const dur = show.duration;
         const text = show.source !== 'songs' || !dur ? '' : `${clockText(show.position)} / ${clockText(dur)}`;
         if (this.clock.textContent !== text) this.clock.textContent = text;
-        if (this.open === 'desk') this.desk.update();
         if (this.open === 'settings') this.settings.update();
       }
       if (this.recorder.running) this.bRec.lastElementChild!.textContent = clockText((now - this.recorder.since) / 1000);

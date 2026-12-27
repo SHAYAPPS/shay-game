@@ -36,8 +36,9 @@
 .hand .banks .hk.on[aria-pressed="true"] u { background: #d9a400; opacity: 1; }
 
 /* Keys with a little screen in them. */
-.hand .hk .face { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: #141312; }
-.hand .hk .pic { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.hand .hk .face, .shot .face { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: #141312; container-type: size; }
+/* Pictures are 16:9 and must not be squashed: they cover the key, and what is too much is cut off. */
+.cover { position: absolute; left: 50%; top: 50%; width: max(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
 .hand .hk.picture { background: #141312; }
 .hand .hk.picture .face { transition: opacity 0.12s; opacity: 0.62; }
 .hand .hk.picture::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgb(10 9 9 / 0.5), rgb(10 9 9 / 0) 34%, rgb(10 9 9 / 0) 45%, rgb(10 9 9 / 0.86)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.07) inset; }
@@ -128,8 +129,7 @@
 .gallery { width: min(980px, calc(100vw - 20px)); max-height: min(560px, calc(100dvh - 20px)); overflow: auto; overscroll-behavior: contain; }
 .shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 8px; }
 .shot { display: block; border-radius: 5px; text-align: left; }
-.shot .face { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px; background: #141312; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); }
-.shot .pic { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.shot .face { position: relative; inset: auto; display: block; aspect-ratio: 16 / 9; border-radius: 5px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); }
 .shot > span:last-child { display: block; padding: 4px 1px 2px; font: 700 16px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shot:hover .face { box-shadow: 0 0 0 2px rgb(246 244 239 / 0.6); }
 .shot.on .face { box-shadow: 0 0 0 3px var(--ink); }

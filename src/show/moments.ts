@@ -107,7 +107,7 @@ export const MOMENTS: Moment[] = [
     make: scene((s) => {
       s.on('look', 'Columns', 0, s.bars, { fade: 0 }).on('tint', 'Ember').on('wall', 'smoke');
       const figures: ((b: number) => void)[] = [
-        (b) => s.bang('fireball', b).bang('flame', b),
+        (b) => s.bang('fireball', b).bang('flame', b).bang('flame', b + 2 * s.beat, 'sides'),
         (b) => s.bang('flame', b, 'chase'),
         (b) => s.bang('flame', b, 'chaseback'),
         (b) => s.on('fx', 'flame', b, b + 1, { pat: 'alt' }),

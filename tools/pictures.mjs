@@ -21,7 +21,7 @@ const KEPT = join(ROOT, 'node_modules/.cache/pictures');
 const INDEX = join(ROOT, 'src/ui/studio/sheets.ts');
 const CELL = [240, 135];
 /** Pictures side by side on a sheet, and how carefully it is packed. */
-const SHEETS = { look: { cols: 7, q: 0.5 }, fx: { cols: 7, q: 0.5 }, wall: { cols: 7, q: 0.46 }, moment: { cols: 4, q: 0.52 } };
+const SHEETS = { look: { cols: 7, q: 0.48 }, fx: { cols: 7, q: 0.5 }, wall: { cols: 7, q: 0.44 }, moment: { cols: 4, q: 0.5 } };
 
 // ---------------------------------------------------------------- where the camera stands
 const cam = (x, y, z, tx, ty, tz, fov) => ({ pos: [x, y, z], look: [tx, ty, tz], fov });

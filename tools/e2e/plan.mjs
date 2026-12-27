@@ -2,6 +2,12 @@
 import { ok, open, same } from './harness.mjs';
 
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+/** The numbers of the bars are those of this song, whatever else lies in front of it in the list. */
+const SONG = 'demo-afterglow';
+const afterglow = async ({ app, page }) => {
+  await app((id) => window.headliner.play(id, 'house'), SONG);
+  await page.waitForFunction((id) => window.headliner.phase === 'playing' && window.headliner.track.id === id && window.headliner.map, SONG, { timeout: 60000 });
+};
 /** Hands for one page with the room open. */
 async function planning({ page, app, until }) {
   await until('the room opens', () => window.studio.name === 'plan' && document.querySelector('.plan-long')?.offsetWidth > 100, null, 60000);
@@ -50,9 +56,10 @@ async function desk() {
   const it = await open({ w: 1440, h: 900 });
   const { page, app, until, start, click } = it;
   await start();
+  await afterglow(it);
   await click('#word-plan');
   const { plan, seen, at, card, piece, tab, drag, view } = await planning(it);
-  const songId = await app(() => window.headliner.track.id);
+  const songId = SONG;
 
   // -------------------------------------------------------------- how to begin
   ok('two ways to begin', await app(() => !document.querySelector('.plan-offer').hidden && document.querySelectorAll('.plan-offer .start').length === 2));
@@ -195,6 +202,7 @@ async function desk() {
   await page.reload();
   await it.ready();
   await start();
+  await afterglow(it);
   ok('the plan is there again', await app((id) => window.headliner.ownOn() && window.headliner.shows.get(id).clips.length > 4, songId));
   await app(() => window.headliner.seek(window.headliner.map.bars[41]));
   await until('and it plays', () => window.headliner.world.runner.cue?.look.name === 'Anthem');
@@ -211,6 +219,7 @@ async function crew() {
   const it = await open({ w: 1280, h: 720 });
   const { page, app, until, start, click } = it;
   await start();
+  await afterglow(it);
   await click('#word-plan');
   const { plan, at, card, piece, tab, drag, view } = await planning(it);
   /** To a bar, and wait until the view has come to rest there. */
@@ -363,6 +372,7 @@ async function phone() {
   const { page, app, until } = it;
   await page.tap('#begin');
   await page.waitForFunction(() => window.headliner.phase === 'playing', null, { timeout: 60000 });
+  await afterglow(it);
   await app(() => window.studio.open('plan'));
   const { plan, seen, at, card, piece } = await planning(it);
   const cdp = await it.ctx.newCDPSession(page);

@@ -1,12 +1,24 @@
 import { itemOf, WORDS } from '../../show/catalogue';
+import { tintNamed } from '../../show/direct';
 import type { Clip, Grid } from '../../show/own';
+import { css, readable } from '../colour';
 import { h } from '../dom';
-import { picture, tintPaint } from '../studio/pics';
+import { picture } from '../studio/pics';
+import type { Book } from './book';
 import { sign } from './glyphs';
-import { hasPower, spanText, startOf, titleOf } from './words';
+import { hasPower, spanText, startOf } from './words';
 
 /** Every tenth of a pixel is enough, and spares the browser work. */
 const px = (v: number) => `${Math.round(v * 10) / 10}px`;
+
+/**
+ * The three colours of a tint as tape. All of them are on at once and nothing changes over time, so they lie beside each
+ * other over the whole length: the first one is the tape itself, the others are two stripes along its lower edge.
+ */
+function stripes(what: string, c?: Clip['c']): string {
+  const [a, b, d] = tintNamed(what, c).c.map((q) => css(readable(q, 0.12)));
+  return `linear-gradient(to top, ${d} 0 15%, ${b} 15% 30%, ${a} 30%)`;
+}
 
 /** One clip on the timeline: a piece of tape with its name on it. It touches the page only where the clip has changed. */
 export class Piece {
@@ -23,22 +35,27 @@ export class Piece {
   private readonly name = h('b', { dir: 'auto' });
   private readonly share = h('small', null);
 
-  constructor(clip: Clip, readonly idea: boolean, grid: Grid) {
+  constructor(clip: Clip, readonly idea: boolean, book: Book) {
     this.tape.append(this.tag);
     this.el = h('div', { class: idea ? 'piece idea' : 'piece', role: 'button', tabindex: '0', 'data-id': clip.id, 'data-row': clip.row }, this.tape, idea ? null : [h('i', { class: 'grip a' }), h('i', { class: 'grip b' })]);
-    this.show(clip, grid);
+    this.show(clip, book);
   }
 
   /** The same clip in another state. */
-  show(clip: Clip, grid: Grid) {
+  show(clip: Clip, book: Book) {
     const was = this.clip as Clip | undefined;
     if (was === clip) return;
     this.clip = clip;
     if (!was || was.what !== clip.what || was.c !== clip.c) this.dress();
-    if (!was || was.what !== clip.what || was.text !== clip.text) this.name.textContent = titleOf(clip);
+    const name = book.name(clip);
+    if (!was || this.name.textContent !== name) {
+      this.name.textContent = name;
+      // Nobody has given these a name, so they only show one when they are selected.
+      this.el.classList.toggle('nameless', book.ofSong(clip));
+    }
     if (!was || was.power !== clip.power) this.share.textContent = (clip.power ?? 1) < 0.995 && hasPower(clip) ? `${Math.round(100 * clip.power!)}%` : '';
-    const span = spanText(grid, clip);
-    const text = `${titleOf(clip)}, ${span[0].toLowerCase()}${span.slice(1)}`;
+    const span = spanText(book.grid, clip);
+    const text = `${name}, ${span[0].toLowerCase()}${span.slice(1)}`;
     this.el.setAttribute('aria-label', this.idea ? `Recommended: ${text}. Use it` : text);
     this.el.title = this.idea ? `${text}\nRecommended. Click to use it` : text;
   }
@@ -46,7 +63,7 @@ export class Piece {
     const { row, what, c } = this.clip;
     const s = this.el.style;
     s.setProperty('--led', itemOf(row, what)?.led ?? '#f6f4ef');
-    if (row === 'tint') s.setProperty('--paint', tintPaint(what, c));
+    if (row === 'tint') s.setProperty('--paint', stripes(what, c));
     this.tag.replaceChildren(
       ...(row === 'look' || (row === 'wall' && what !== WORDS) ? [h('span', { class: 'thumb' }, picture(row, what))] : row === 'flash' || row === 'fx' ? [sign(what)] : []),
       this.name,

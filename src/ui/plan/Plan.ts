@@ -12,7 +12,7 @@ import { Board } from './Board';
 import { Book } from './book';
 import { Carry, type Load } from './carry';
 import { tool } from './glyphs';
-import { carryTo, Hands } from './hands';
+import { carryTo, Hands, isBang } from './hands';
 import { hexes, Inspector } from './Inspector';
 import { Overview, painter } from './Overview';
 import { Shelf } from './Shelf';
@@ -381,9 +381,8 @@ export class Plan implements Room {
     let clips = book.kept;
     const fresh: number[] = [];
     for (const c of list) {
-      const bang = c.end - c.t < from.beatLen * 1.5;
       const at = grid.time(from.beat(c.t) + by);
-      const end = Math.min(grid.map.duration, bang ? at + c.end - c.t : grid.time(from.beat(c.end) + by));
+      const end = Math.min(grid.map.duration, isBang(from, c) ? at + c.end - c.t : grid.time(from.beat(c.end) + by));
       if (end - at < 0.05) continue;
       const id = nextId(clips);
       clips = put(clips, { ...c, id, t: at, end });

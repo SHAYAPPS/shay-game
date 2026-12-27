@@ -206,6 +206,126 @@ async function desk() {
   await it.browser.close();
 }
 
+// ================================================================ what the crew knows
+async function crew() {
+  const it = await open({ w: 1280, h: 720 });
+  const { page, app, until, start, click } = it;
+  await start();
+  await click('#word-plan');
+  const { plan, at, card, piece, tab, drag, view } = await planning(it);
+  /** To a bar, and wait until the view has come to rest there. */
+  const go = async (bar) => {
+    await app((b) => window.headliner.seek(window.t.time(b)), bar);
+    await pause(60);
+    await page.waitForFunction(() => window.studio.room.board.glide === null);
+  };
+  await page.click('.start:not(.main)');
+
+  // -------------------------------------------------------------- advice for the part that is on
+  await go(36);
+  await until('the crew speaks about the part at the playhead', () => document.querySelector('.crew b').textContent === 'The first build' && document.querySelector('.crew p').textContent.includes('bar 41'));
+  await page.click('.plan-cards .card >> text=Blackout');
+  same('a pick goes where the crew would put it', await plan(), ['black 40.75-41']);
+  await page.mouse.move(640, 150);
+  await go(41);
+  await until('the advice changes with the song', () => document.querySelector('.crew b').textContent === 'The first drop');
+  const idea = await app(() => { const e = document.querySelector('.plan-row[data-row="look"] .idea[aria-label*="Supernova"]').getBoundingClientRect(); return { x: e.left + 50, y: e.top + e.height / 2 }; });
+  await page.mouse.move(idea.x, idea.y);
+  await until('resting on a recommendation shows it on stage', () => window.headliner.hand.names.look === 'Supernova');
+  await page.mouse.move(640, 150);
+  await until('and takes it away again', () => window.headliner.hand.empty);
+
+  // -------------------------------------------------------------- a whole scene
+  await tab('moments');
+  const c = await card('Big drop');
+  await page.mouse.move(c.x, c.y);
+  await until('pointing at a moment plays it like a trailer', () => window.headliner.hand.names.look !== null);
+  const to = await at(41, 'tint');
+  await drag(c, { x: to.x + 6, y: to.y });
+  const scene = await app(() => { const { book } = window.studio.room; const list = book.kept.filter((q) => q.what !== 'black'); return { rows: new Set(list.map((q) => q.row)).size, n: list.length, first: Math.min(...list.map((q) => window.t.bar(q.t))), last: Math.max(...list.map((q) => window.t.bar(q.end))), sel: document.querySelectorAll('.piece.sel').length, name: document.querySelector('.plan-clip .who b').textContent }; });
+  ok('a moment lays down a whole scene in one go', scene.rows >= 3 && scene.n >= 5 && scene.first === 41 && scene.last <= 57, scene);
+  ok('its pieces are selected together', scene.sel === scene.n && scene.name === `${scene.n} pieces`);
+  await page.keyboard.press('Shift+ArrowRight');
+  same('and move together', await app(() => Math.min(...window.studio.room.book.kept.filter((q) => q.what !== 'black').map((q) => window.t.bar(q.t)))), 42);
+  await page.keyboard.press('Control+z');
+  await page.keyboard.press('Control+z');
+  same('one step back takes all of it away', await plan(), ['black 40.75-41']);
+
+  // -------------------------------------------------------------- only the keyboard
+  await app(() => document.getElementById('plan-tab-look').focus());
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
+  await until('a card with the keyboard on it is tried out, too', () => document.activeElement.classList.contains('card') && window.headliner.hand.names.look === document.activeElement.querySelector('b').textContent || window.headliner.hand.names.look !== null);
+  await go(41);
+  await tab('tint');
+  await app(() => document.getElementById('plan-tab-tint').focus());
+  await page.keyboard.press('Tab');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowRight');
+  const name = await app(() => document.activeElement.querySelector('b').textContent);
+  await page.keyboard.press('Enter');
+  same('Enter puts it at the playhead', await plan('tint'), [`${name} 41-57`]);
+  ok('it is said aloud', await app((n) => document.querySelector('.plan [role="status"]').textContent === `${n} is now at bar 41.`, name));
+
+  // -------------------------------------------------------------- moving through the song
+  await page.mouse.move(640, 150);
+  const x = await app(() => { const { board } = window.studio.room; board.centre(75); return board.scroll.getBoundingClientRect().left + window.headliner.map.sections[5].start * board.pps - board.x; });
+  await pause(100);
+  await page.mouse.click(x + 16, (await app(() => document.querySelector('.plan-ruler').getBoundingClientRect().top)) + 12);
+  same('a click on the name of a part goes to its first beat', await app(() => window.t.bar(window.headliner.position)), 41);
+  const p = await piece(name);
+  const edge = await app(() => document.querySelector('.plan-scroll').getBoundingClientRect().right);
+  const x0 = await app(() => window.studio.room.board.x);
+  await page.mouse.move(p.x + 40, p.y);
+  await page.mouse.down();
+  await page.mouse.move(edge - 14, p.y, { steps: 5 });
+  await pause(500);
+  ok('near the edge the song comes along', (await app(() => window.studio.room.board.x)) > x0 + 60);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  same('and nothing has moved', await plan('tint'), [`${name} 41-57`]);
+  await page.keyboard.press('Escape');
+  await go(40);
+  await until('the view goes back to the song', () => { const { board } = window.studio.room; const q = window.headliner.position * board.pps - board.x; return q > 0 && q < board.w; });
+  await app(() => { const { board } = window.studio.room; window.headliner.seek(board.view[1] - 2.2); void window.headliner.toggle(); });
+  const x1 = await app(() => window.studio.room.board.x);
+  await until('while it plays the view follows', (q) => window.studio.room.board.x > q + 300, x1, 8000);
+  const m = await at(1, 'wall');
+  await page.mouse.move(700, m.y);
+  await page.mouse.wheel(0, 3000);
+  await pause(700);
+  ok('unless somebody has scrolled away', await app(() => { const { board } = window.studio.room; return window.headliner.position * board.pps < board.x && !document.querySelector('.plan-there').hidden; }));
+  await page.click('.plan-there');
+  await until('one click leads back', () => { const { board } = window.studio.room; const q = window.headliner.position * board.pps - board.x; return q > 0 && q < board.w && document.querySelector('.plan-there').hidden; });
+  await page.keyboard.press('Space');
+  await until('space pauses', () => window.headliner.phase === 'paused');
+
+  // -------------------------------------------------------------- the automatic show, and another song
+  const menu = async (label) => { await page.click('#plan-more'); await page.click(`.menu button >> text="${label}"`); };
+  await menu('Play the automatic show');
+  await until('the automatic show is a click away', () => window.headliner.plan === window.headliner.auto && document.querySelector('.plan-time').classList.contains('faint'));
+  await page.click('.plan-off button');
+  await until('and so is the own one', () => window.headliner.plan !== window.headliner.auto && !document.querySelector('.plan-time').classList.contains('faint'));
+  const first = await app(() => window.studio.room.book.recommended.map((q) => q.what).join());
+  await menu('New recommendations');
+  await until('the crew can think again', (f) => window.studio.room.book.recommended.map((q) => q.what).join() !== f, first);
+  ok('what is planned stays', (await plan('tint'))[0] === `${name} 41-57`);
+  await page.keyboard.press('Control+a');
+  await page.keyboard.press('Control+c');
+  await app(() => window.studio.open('plan', [...window.headliner.library.tracks.values()].find((t) => t.id === 'demo-breaker')));
+  await until('another song', () => window.studio.room?.book.id === 'demo-breaker' && window.headliner.phase === 'paused', null, 60000);
+  await go(25);
+  await page.keyboard.press('Control+v');
+  same('pasted into a faster song they lie on the same beats', await plan(), ['black 25-25.25', `${name} 25.25-41.25`]);
+  ok('the first song has kept its plan', await app(() => window.headliner.shows.get('demo-afterglow').clips.length === 2));
+  await menu('Clear everything');
+  same('everything can be cleared', await plan(), []);
+  await page.click('.toast button');
+  same('and be brought back', (await plan()).length, 2);
+  if (process.argv[3] === 'crew') return it.finish();
+  ok('no errors in the console', !it.errors.length, it.errors.slice(0, 3));
+  await it.browser.close();
+}
+
 // ================================================================ with a finger
 async function phone() {
   const it = await open({ w: 390, h: 844, touch: true });
@@ -312,6 +432,8 @@ async function phone() {
   await it.finish();
 }
 
-const which = process.argv[3];
-if (which !== 'phone') await desk();
-if (which !== 'desk') await phone();
+// One part alone: node tools/e2e/plan.mjs <address> desk, crew or phone
+const only = process.argv[3];
+if (!only || only === 'desk') await desk();
+if (!only || only === 'crew') await crew();
+if (!only || only === 'phone') await phone();

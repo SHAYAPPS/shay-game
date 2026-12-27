@@ -47,8 +47,10 @@ export class Shelf {
   private book: Book | null = null;
   private part = '';
   private over: Element | null = null;
-  /** Nothing may move away under a pointer. */
+  /** Something is being carried from here. */
   private held = false;
+  /** When a pointer has last moved over the cards. */
+  private busy = -1e9;
   private t = 0;
 
   constructor(private readonly tryout: Tryout, private readonly ask: Shelves) {
@@ -87,10 +89,9 @@ export class Shelf {
     cards.addEventListener('pointerover', (e) => e.pointerType === 'mouse' && !e.buttons && this.point(card(e)));
     cards.addEventListener('pointerleave', () => {
       this.point(null);
-      this.held = false;
-      this.advise();
+      this.busy = -1e9;
     });
-    cards.addEventListener('pointerenter', () => (this.held = true));
+    cards.addEventListener('pointermove', () => (this.busy = performance.now()));
     cards.addEventListener('focusin', (e) => {
       const c = card(e);
       if (!c) return;
@@ -238,7 +239,8 @@ export class Shelf {
   }
   private advise() {
     const { book } = this;
-    if (!book || this.held || (this.tab !== 'part' && this.tab !== 'moments')) return;
+    // Nothing may move away under a hand that is choosing.
+    if (!book || this.held || performance.now() - this.busy < 4000 || (this.tab !== 'part' && this.tab !== 'moments')) return;
     const s = book.grid.section(this.t);
     const key = `${s?.start} ${this.tab} ${this.tab === 'part' ? (book.recommended[0]?.what ?? '') + book.recommended.length : ''}`;
     if (key === this.part) return;

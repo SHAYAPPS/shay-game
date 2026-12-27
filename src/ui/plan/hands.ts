@@ -35,6 +35,9 @@ type Act =
   | { is: 'stretch'; grab: Clip; edge: 't' | 'end'; off: number; at: number }
   | { is: 'band'; from: number; had: number[] };
 
+/** One bang of fire lasts as long as it lasts; everything else is measured in beats. */
+export const isBang = (grid: Grid, c: Clip) => !!itemOf(c.row, c.what)?.shot && c.end - c.t < grid.beatLen * 1.5;
+
 /**
  * Take clips to another place in the song. The one in the hand goes to `t`, the others keep their distance to it in
  * beats. What lies in the way makes room.
@@ -48,8 +51,7 @@ export function carryTo(grid: Grid, clips: Clip[], ids: number[], grab: Clip, t:
   // The highest number first: what is cut off a neighbour gets a number above all that are still to come.
   for (const c of some.sort((a, b) => b.id - a.id)) {
     const at = clamp(grid.time(grid.beat(c.t) + by), 0, D - LEAST);
-    const bang = itemOf(c.row, c.what)?.shot && c.end - c.t < grid.beatLen * 1.5;
-    out = put(out, { ...c, t: at, end: Math.min(D, bang ? at + c.end - c.t : Math.max(at + LEAST, grid.time(grid.beat(c.end) + by))) });
+    out = put(out, { ...c, t: at, end: Math.min(D, isBang(grid, c) ? at + c.end - c.t : Math.max(at + LEAST, grid.time(grid.beat(c.end) + by))) });
   }
   return out;
 }

@@ -75,8 +75,9 @@ function frame(shot: string, w: number, h: number, opt: any) {
   world.pipe.grain = opt.grain ?? 1; world.pipe.exposure = opt.exposure ?? 1; world.pipe.bloom = opt.bloom ?? 1;
   // Strobes flicker too fast for the eye, which sees them all; a still would only catch a few.
   if (opt.strobes !== undefined) for (const q of world.rig.strobes) q.level = opt.strobes;
-  // How bright the big screens are, for pictures in which something else matters.
+  // How bright the big screens are, for pictures in which something else matters, and nothing written on them.
   if (opt.wallLevel !== undefined) for (const q of (world.screens as any).slots) q.u.uLevel.value *= opt.wallLevel;
+  if (opt.words === false) (world.screens as any).scene.getObjectByName('text').visible = false;
   world.renderer.setPixelRatio(1); world.renderer.setSize(w, h, false); world.pipe.resize(w, h);
   world.cam.fov = s.fov; world.cam.aspect = w / h; world.cam.position.set(...s.pos); world.cam.up.set(0, cn === 'top' ? 0 : 1, cn === 'top' ? -1 : 0); world.cam.lookAt(...s.look); if (q?.roll) world.cam.rotateZ(q.roll); world.cam.updateProjectionMatrix();
   const T = performance.now();

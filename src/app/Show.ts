@@ -561,7 +561,7 @@ export class Show {
     // Everything it will need is made now, long before anybody can see it.
     const { screens, renderer } = this.world;
     if (r.art) renderer.initTexture(r.art);
-    void screens.prepare(renderer, r.plan, r.art !== null);
+    void screens.prepare(renderer, solo ? r.plan : this.planOf(r), r.art !== null);
   }
   /** Play one song by hand. The playlist waits until `leave`. */
   async perform(r: Ready, solo: Solo, wait = 0) {

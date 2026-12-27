@@ -79,7 +79,8 @@ export class Studio implements Frame {
     show.handsOn(true, false);
     this.render();
     // What already plays goes on playing; anything else is put on stage and waits.
-    if (!live && (track!.id !== show.track?.id || show.phase === 'idle' || (!show.map && show.phase !== 'loading'))) await show.stand(track!.id);
+    const here = live || (track!.id === show.track?.id && ['playing', 'paused', 'loading'].includes(show.phase));
+    if (!here) await show.stand(track!.id);
     this.settle();
   }
   go(to: RoomName | null) {

@@ -305,22 +305,11 @@ export class Take {
     return this.size ? [this.from, this.to] : null;
   }
 }
-/** Lay a take over a plan. Rows in which something was played are played anew over that stretch; the others stay. */
-export function overdub(plan: Clip[], take: Clip[], span: [number, number]): Clip[] {
-  const rows = new Set(take.map((c) => c.row));
-  let out: Clip[] = [];
-  let id = nextId(plan);
-  for (const c of plan) {
-    if (!rows.has(c.row) || c.end <= span[0] || c.t >= span[1]) {
-      out.push(c);
-      continue;
-    }
-    const before = span[0] - c.t > LEAST;
-    if (before) out.push({ ...c, end: span[0] });
-    if (c.end - span[1] > LEAST) out.push({ ...c, id: before ? id++ : c.id, t: span[1] });
-  }
-  for (const c of take) out = put(out, { ...c, id: id++ });
-  return out.sort(byTime);
+/** Lay a take over a plan. Where lights, colours or screens were played they replace what was planned; the rest stays. */
+export function overdub(plan: Clip[], take: Clip[]): Clip[] {
+  let out = plan;
+  for (const c of take) out = put(out, { ...c, id: nextId(out) });
+  return out;
 }
 
 /** A show from an older or damaged file is better left out than half read. */

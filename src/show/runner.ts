@@ -369,6 +369,11 @@ export class Runner {
           f.gobo = main.gobo;
           f.prism = main.prism;
           f.rot = main.spin * b * TAU;
+        } else if (this.white > 0.01) {
+          // Lamps this look has no use for join in, and they have to be white as well.
+          f.r = f.g = f.b = f.zoom = 1;
+          f.gobo = -1;
+          f.prism = 0;
         }
         f.level = L;
 

@@ -49,8 +49,9 @@ export class Plan implements Room {
   private quiet = false;
   /** Steps with the arrow keys belong together until something else happens. */
   private walk: { base: Clip[]; now: Clip[]; by: number } | null = null;
-  /** Where a finger holds the song right now. */
+  /** Where a finger holds the song right now, and where it was before. */
   private scrub: number | null = null;
+  private before = 0;
   private sought = 0;
   private painted: unknown = null;
 
@@ -103,8 +104,8 @@ export class Plan implements Room {
       say: (text) => this.say(text),
     });
     this.over = new Overview((t, done) => {
-      this.board.centre(t);
-      this.seek(this.book?.grid.snap(t, 'beat') ?? t, done);
+      if (t !== null) this.board.centre(t);
+      this.seek(t === null ? null : (this.book?.grid.snap(t, 'beat') ?? t), done);
     }, (t) => this.board.centre(t));
     this.board.onView = () => this.over.frame(...this.board.view);
 
@@ -254,10 +255,14 @@ export class Plan implements Room {
   }
 
   // ------------------------------------------------------------------ the song
-  private seek(t: number, done: boolean) {
+  private seek(t: number | null, done: boolean) {
     const { show } = this.frame;
     const now = performance.now();
+    if (this.scrub === null) this.before = show.position;
+    const held = this.scrub !== null;
     this.scrub = done ? null : t;
+    // Called off: while the music waits the stage has gone along, and goes back.
+    if (t === null) return void (held && show.phase !== 'playing' && show.seek(this.before));
     // While it plays the music jumps only once, when the finger lets go.
     if (!done && (show.phase === 'playing' || now - this.sought < 90)) return;
     this.sought = now;

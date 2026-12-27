@@ -318,6 +318,18 @@ async function crew() {
   await page.keyboard.press('Space');
   await until('space pauses', () => window.headliner.phase === 'paused');
 
+  const stood = await app(() => window.headliner.position);
+  const ruler = await app(() => { const r = document.querySelector('.plan-ruler').getBoundingClientRect(); const { board } = window.studio.room; return { x: board.scroll.getBoundingClientRect().left + board.w * 0.8, y: r.top + 26 }; });
+  await page.mouse.move(ruler.x, ruler.y);
+  await page.mouse.down();
+  await page.mouse.move(ruler.x - 120, ruler.y, { steps: 5 });
+  await pause(150);
+  const pulled = await app(() => window.headliner.position);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await pause(80);
+  ok('the playhead can be pulled along the ruler, and escape puts it back', Math.abs(pulled - stood) > 1 && (await app((t) => Math.abs(window.headliner.position - t) < 0.05 && Math.abs(window.studio.room.board.t - t) < 0.05, stood)));
+
   // -------------------------------------------------------------- the automatic show, and another song
   const menu = async (label) => { await page.click('#plan-more'); await page.click(`.menu button >> text="${label}"`); };
   await menu('Play the automatic show');

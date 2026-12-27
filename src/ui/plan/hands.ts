@@ -7,8 +7,8 @@ import { spotText } from './words';
 
 /** What hands on the timeline ask of the room. */
 export interface Asks {
-  /** The song should be here. `done` is false while the finger is still moving. */
-  seek(t: number, done: boolean): void;
+  /** The song should be here. `done` is false while the finger is still moving; `null` calls that off. */
+  seek(t: number | null, done: boolean): void;
   pick(ids: number[], how: 'only' | 'toggle' | 'add'): void;
   /** Somebody has clicked a clip, at this moment of the song. */
   tapped(clip: Clip, t: number): void;
@@ -276,6 +276,7 @@ export class Hands {
     this.roll = 0;
     if (!act) return false;
     this.end();
+    if (act.is === 'scrub') this.ask.seek(null, true);
     this.book()?.draft(null);
     return act.is !== 'press';
   }

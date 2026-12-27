@@ -42,14 +42,14 @@
 /* Pictures are 16:9 and must not be squashed: they cover the key, and what is too much is cut off. */
 .hand .cover, .hand-pop .cover { position: absolute; left: 50%; top: 50%; width: max(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; transform: translate(-50%, -50%); }
 .hand .hk.picture { background: #141312; }
-.hand .hk.picture .face { transition: opacity 0.12s; opacity: 0.62; }
-.hand .hk.picture::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgb(10 9 9 / 0.5), rgb(10 9 9 / 0) 34%, rgb(10 9 9 / 0) 45%, rgb(10 9 9 / 0.86)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.07) inset; }
+.hand .hk.picture .face { transition: opacity 0.12s, filter 0.12s; opacity: 0.84; }
+.hand .hk.picture::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgb(10 9 9 / 0.34), rgb(10 9 9 / 0) 32%, rgb(10 9 9 / 0) 50%, rgb(10 9 9 / 0.8)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.07) inset; }
 .hand .hk.picture:not(.on, .waits, .self) u { display: none; }
 .hand .hk.picture b { position: absolute; z-index: 2; left: 7px; right: 5px; bottom: 7px; text-align: left; line-height: 0.92; text-shadow: 0 1px 4px rgb(0 0 0 / 0.9); }
 .hand .hk.picture kbd { color: rgb(246 244 239 / 0.86); text-shadow: 0 1px 3px #000; }
-.hand .hk.picture.on .face, .hand .hk.picture.down .face { opacity: 1; }
-.hand .hk.picture.on::after { box-shadow: 0 0 0 2.5px var(--led) inset; }
-.hand .hk.picture.on { box-shadow: 0 0 18px -2px var(--led), 0 3px 0 #0e0d0c; }
+.hand .hk.picture.on .face, .hand .hk.picture.down .face { opacity: 1; filter: brightness(1.22) saturate(1.12); }
+.hand .hk.picture.on::after { box-shadow: 0 0 0 3px var(--led) inset, 0 0 14px 1px color-mix(in srgb, var(--led) 55%, transparent) inset; }
+.hand .hk.picture.on { box-shadow: 0 0 24px 1px color-mix(in srgb, var(--led) 80%, transparent), 0 3px 0 #0e0d0c; }
 .hand .hk.blank { background: #1d1b1a; box-shadow: 0 1px 2px rgb(0 0 0 / 0.5) inset; }
 /* Something held has pushed it aside, or the show underneath does it by itself. */
 .hand .hk.waits u { opacity: 1; animation: waits 0.5s ease-in-out infinite alternate; }
@@ -58,7 +58,7 @@
   .hand .hk.waits u { animation: none; opacity: 0.7; }
 }
 .hand .hk.self u { opacity: 1; background: none; box-shadow: 0 0 0 1.5px var(--led) inset; }
-.hand .hk.self .face { opacity: 0.85; }
+.hand .hk.self .face { opacity: 1; }
 
 /* ------------------------------------------------------------ the display */
 .hand .strip { grid-area: strip; display: grid; grid-template-columns: 236px minmax(0, 1fr) auto; align-items: center; gap: 18px; padding-bottom: 1px; }
@@ -178,7 +178,8 @@
   & .banks .hk u { top: 4px; height: 3px; }
   & .bank { grid-template: 1fr 1fr / repeat(5, minmax(0, 1fr)); }
   & .fires > :first-child, & .walls > :first-child { grid-column: auto; }
-  & .hk i { display: none; }
+  /* "Laser" goes without saying where all the lasers are. */
+  & .lasers .hk i { display: none; }
   & .lasers .hk span { display: inline-block; }
   & .lasers .hk span::first-letter { text-transform: uppercase; }
 
@@ -254,7 +255,8 @@
 .hand-tools .hand-tabs button { min-height: 34px; padding: 0 9px; }
 @media (max-width: 740px) {
   .hand[data-shape="side"] {
-    --name: 14.5px;
+    --name: 14px;
+    & #all-off b { font-size: 13.5px; }
     & .fader { padding: 0 14px; }
     & .paces { flex-basis: 80px; }
     & .paces b { font-size: 0; }

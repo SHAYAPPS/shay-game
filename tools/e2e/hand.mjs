@@ -104,6 +104,8 @@ async function computer() {
   ok('arrows move inside a switch', await app(() => document.activeElement.id === 'hand-show' && !window.headliner.hand.alone));
   await tap('ArrowLeft');
   ok('and back', await app(() => window.headliner.hand.alone && (document.activeElement.blur(), true)));
+  const told = await page.locator('.hand').ariaSnapshot();
+  ok('groups, switches and pads say what they are', ['group "Flashes, on while you hold them"', 'button "Laser flash"', 'group "A good mix for this song"', 'slider "Master"', 'radio "Normal" [checked]', 'button "Inferno"', 'group "Big screens"'].every((w) => told.includes(w)));
   ok('every key has a name', await app(() => [...document.querySelectorAll('.hand button, .hand-tools button')].every((b) => (b.getAttribute('aria-label') ?? b.textContent).trim())));
 
   // ------------------------------------------------------------ keys
@@ -257,6 +259,24 @@ async function computer() {
   await page.click('#hand-nothing');
   ok('and nothing by itself again', plan && (await app(() => window.headliner.hand.alone && !window.headliner.world.fx.auto)));
 
+  // ------------------------------------------------------------ somebody else changes what is on
+  const lit = () => app(() => ['.bank:not([hidden]) .on', '.tints .swatch.on', '.lasers .on', '.flashes .on', '.walls .on'].map((s) => [...document.querySelectorAll(s)].map((e) => e.dataset.what ?? e.id).join()));
+  const third = (await looks())[2];
+  await app((what) => {
+    const { hand } = window.headliner;
+    const item = (row, what) => ({ row, what, shelf: '', bars: 8 });
+    for (const [row, w] of [['look', what], ['tint', 'Gold'], ['flash', 'cage'], ['flash', 'strobe'], ['wall', 'nebula']]) hand.put(item(row, w));
+    hand.level = 0.5;
+  }, third);
+  await until('the desk follows', () => document.querySelector('.fader').getAttribute('aria-valuenow') === '50' && document.querySelector('.flashes .on'));
+  same('every lamp shows what is really on', await lit(), [third, 'Gold', 'cage', 'strobe', 'screens-pictures']);
+  await tap('d');
+  same('a press adds to it', (await on()).flash.sort(), ['cage', 'strobe', 'tunnel']);
+  await tap('1');
+  await until('and a flash somebody has left on can be ended', () => !window.headliner.hand.on.includes('strobe'));
+  await app(() => window.headliner.hand.reset());
+  await until('nothing is on, so nothing is lit', () => !document.querySelector('.bank .on, .swatch.on, .lasers .on, .flashes .on') && document.querySelector('.fader').getAttribute('aria-valuenow') === '100');
+
   // ------------------------------------------------------------ while the music stands still
   await keyboard.press('Space');
   await until('space pauses', () => window.headliner.phase === 'paused');
@@ -406,7 +426,7 @@ async function keeping() {
 
 // ================================================================ with fingers
 async function fingers() {
-  const it = await desk({ w: 390, h: 844, touch: true });
+  const it = await desk({ w: 390, h: 844, touch: true, context: { reducedMotion: 'reduce' } });
   const { page, app, until, on, looks, ctx } = it;
   const cdp = await ctx.newCDPSession(page);
   const at = async (sel) => {
@@ -431,6 +451,7 @@ async function fingers() {
   let now = await on();
   ok('three fingers at once', now.flash.join() === 'strobe' && now.look === b && (await app(() => window.shots.some((s) => s[0] === 'flame'))), now);
   await pause(LONG);
+  same('a lamp that waits does not blink for people who want less motion', await app(() => getComputedStyle(document.querySelector('.bank .waits u')).animationName), 'none');
   // These two are lifted, the third stays.
   await touch('touchEnd', [flame, { ...B, id: 4 }]);
   now = await on();

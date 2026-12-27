@@ -207,7 +207,7 @@ export class Runner {
     this.handLook = h.look;
     const cue: Cue = {
       ...c, look, pal: h.pal ?? c.pal, fill: h.alone || h.look ? 'none' : c.fill, fade: changed ? (h.look ? h.fade : 1) : h.look || h.alone ? 1 : c.fade,
-      visual: h.wall ? 7 : c.visual, say: h.say ?? (h.alone || h.look ? undefined : c.say),
+      visual: h.wall ? 7 : c.visual, say: h.say ?? (h.wall || h.alone || h.look ? undefined : c.say), plain: h.wall !== null || (!h.say && !h.look && !h.alone && c.plain),
     };
     this.made = { from, n: h.n, cue };
     return cue;

@@ -113,6 +113,7 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
       shots: q?.shots ?? 'float',
       fill: 'none',
       say,
+      plain: W !== null && !say,
       key,
     });
   }

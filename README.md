@@ -70,7 +70,7 @@ Choose **Plan**. The song lies in front of you with rows for lights, colours, la
 
 - **Drag an effect onto the song.** Everything on the shelf is ready-made: 28 looks for the whole rig, 18 sets of colours or your own three, lasers, strobes, flames, fireworks, confetti, pictures and your own words for the big screens. It snaps to the bars and beats of the song. The stage above shows it at once, also while the music is paused.
 - **Take advice.** Headliner has listened to the song, so it recommends something for every part. Take all of it and change what you like, or pick single pieces.
-- **Drop a whole moment.** A big drop, a build-up, phones up, a grand finale: several effects at once that belong together.
+- **Drop a whole moment.** A big drop, a build-up, phones up, a grand finale: 16 scenes with several effects that belong together, in time with the song.
 
 Your show is saved by itself and plays whenever the song comes on. The automatic show is still there if you want it back.
 
@@ -78,7 +78,7 @@ Your show is saved by itself and plays whenever the song comes on. The automatic
 
 ![The light desk with pads for lights, colours, lasers and fire](docs/hand.jpg)
 
-Choose **By hand** and nothing happens until you press it. Every look, colour, laser, flash and flame has a pad and a key. Press for on and off, or hold for as long as you like. If you prefer, the show runs underneath and you only add to it.
+Choose **By hand** and nothing happens until you press it. Every look, laser, flash and flame has a pad and a key, and every set of colours a pad. Tap a look or a laser for on and off, or hold it for as long as you like. Hold a flame and it goes off on every beat. If you prefer, the show runs underneath and you only add to it.
 
 What you play is written down on the way. Keep it, and it becomes a plan you can go on polishing.
 
@@ -154,7 +154,7 @@ The free show also plays in a club, a theatre, at a festival and in an arena. Pi
 
 ### Tests
 
-The song analysis is checked against music with known answers, and the rules of planning have a test of their own:
+The song analysis is checked against music with known answers. The rules of planning and the ready-made moments have tests of their own:
 
 ```bash
 node tools/test-analysis.ts
@@ -164,7 +164,11 @@ node tools/test-analysis.ts
 node tools/test-own.mjs
 ```
 
-The browser tests need [Playwright](https://playwright.dev) and [ffmpeg](https://ffmpeg.org). Give them the address the app is running at. There are ten: `library`, `playback`, `controls`, `live`, `tour`, `mix`, `kept`, `studio`, `plan` and `hand`.
+```bash
+node tools/test-moments.mjs
+```
+
+The browser tests need [Playwright](https://playwright.dev) and [ffmpeg](https://ffmpeg.org). Give them the address the app is running at. There are eleven: `library`, `playback`, `controls`, `live`, `tour`, `mix`, `kept`, `studio`, `plan`, `hand` and `together`.
 
 ```bash
 node tools/e2e/playback.mjs http://localhost:5173/

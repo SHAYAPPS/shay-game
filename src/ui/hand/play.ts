@@ -16,6 +16,8 @@ const AGAIN: Partial<Record<FxKind, number>> = { spark: 6, waterfall: 12, confet
 /** For so long something can be seen once it has been set off: seconds, or beats where it keeps time with the song. */
 const LASTS: Partial<Record<FxKind, number>> = { flame: 0.6, fireball: 1, co2: 1, confetti: 3.5, streamer: 2.5, firework: 3.5, comet: 1.5 };
 const DARK = 'Only screens';
+/** Stands for the finger on things that were not put on here. */
+const ELSEWHERE = '';
 
 interface Flash {
   by: string;
@@ -57,6 +59,8 @@ export class Play {
   private readonly variants = new Map<string, Look>();
   /** When the lamps have gone down after "everything off". */
   private dusk = 0;
+  /** The state of the stage the desk was last compared with. */
+  private seen = 0;
 
   constructor(private readonly show: Show, private readonly takes: Takes) {}
 
@@ -64,6 +68,7 @@ export class Play {
   /** @param flash never stays on, whatever it is */
   press(item: Item, by: string, flash = false, at = performance.now()) {
     if (this.holds(by) || !this.can(item)) return;
+    this.follow();
     this.takes.pressed(!this.show.hand.alone);
     const { what } = item;
     if (item.row === 'fx') this.light(item, by, at);
@@ -79,7 +84,8 @@ export class Play {
     const fire = this.fires.find((q) => q.by === by);
     if (f) {
       f.end = f.at + BLINK;
-      this.flashes = this.flashes.filter((q) => q.end > at);
+      // Pressing it also ends a flash that somebody else has left on.
+      this.flashes = this.flashes.filter((q) => q.end > at && (q.by !== ELSEWHERE || q.what !== f.what));
     }
     if (fire) this.burnt(fire);
     const press = this.racks.map((r) => r.release(by, at, lost)).find((q) => q);
@@ -243,6 +249,27 @@ export class Play {
     }
     this.onChange();
   }
+  /** Whoever has changed what is on, the desk shows what is true, and writes it down as well. */
+  private follow() {
+    const { hand } = this.show;
+    if (hand.n === this.seen) return;
+    this.seen = hand.n;
+    const { look, tint, wall } = hand.names;
+    const flashes = hand.on.filter((w) => itemOf('flash', w)?.shelf === 'Flashes');
+    const lasers = hand.on.filter((w) => itemOf('flash', w)?.shelf === 'Lasers');
+    const list = (...all: (string | null | undefined)[]) => all.map((w) => w ?? '').sort().join();
+    const here = [list(this.looks.on[0]), list(this.tints.on[0]), list(this.wall?.what), list(...this.lasers.on), list(...new Set(this.flashes.map((f) => f.what)))];
+    if (here.join('|') === [list(look), list(tint), list(wall), list(...lasers), list(...flashes)].join('|')) return;
+    this.takes.cut();
+    for (const r of this.racks) r.clear();
+    this.looks.stays = look ? [look] : [];
+    this.tints.stays = tint ? [tint] : [];
+    this.lasers.stays = lasers;
+    this.flashes = flashes.map((what) => ({ by: ELSEWHERE, what, at: performance.now(), end: Infinity }));
+    this.wall = wall ? { what: wall, text: hand.say ?? undefined } : null;
+    this.carryOn();
+    this.onChange();
+  }
   /** Another song: what is on goes on, and is written down for that song from here. */
   carryOn() {
     const { hand } = this.show;
@@ -266,6 +293,7 @@ export class Play {
   /** @param jumped the song has just gone to another place */
   tick(jumped: boolean) {
     const now = performance.now();
+    this.follow();
     if (this.flashes.some((f) => f.end <= now)) {
       this.flashes = this.flashes.filter((f) => f.end > now);
       this.sync(now);

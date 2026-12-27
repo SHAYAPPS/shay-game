@@ -18,6 +18,10 @@ import { parts, SECTION, Timeline, type Part } from './timeline';
 import { freeShow } from './venues';
 
 type PanelName = 'songs' | 'settings';
+interface Action {
+  label: string;
+  run: () => void;
+}
 
 const STEPS = ['Listening', 'Finding the beat', 'Counting bars', 'Mapping sections', 'Marking the big moments', 'Designing the show'];
 const MOMENT: Record<Moment, string> = { quiet: 'Waiting for music', calm: 'Calm', groove: 'In the groove', build: 'Building up', peak: 'Full power' };
@@ -241,13 +245,11 @@ export class Interface {
     document.body.classList.add('idle');
   }
 
-  toast(text: string, action?: { label: string; run: () => void }, ms = action ? 9000 : 5200) {
-    const words = h('span', null, text);
+  toast(text: string, action?: Action | Action[], ms = action ? 9000 : 5200) {
+    const words = h('span', { dir: 'auto' }, text);
     const el = h('div', { class: 'toast' }, words);
     const gone = () => el.remove();
-    if (action) {
-      el.append(h('button', { type: 'button', onclick: () => (gone(), action.run()) }, action.label));
-    }
+    if (action) el.append(h('div', null, [action].flat().map((a) => h('button', { type: 'button', onclick: () => (gone(), a.run()) }, a.label))));
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();
     this.toasts.append(el);
     if (ms) setTimeout(gone, ms);
@@ -268,10 +270,18 @@ export class Interface {
         const first = r.tracks[0]?.id ?? r.list.tracks[0];
         const l = r.list;
         void navigator.storage?.persist?.().catch(() => {});
+        const one = r.tracks.length === 1 ? r.tracks[0] : null;
+        const plan = (t: Track) => ({ label: 'Plan the lights', run: () => this.onStudio('plan', t) });
         if (this.before || show.phase === 'idle') {
           this.begin();
           void show.play(first, l.id);
-        } else this.toast(r.tracks.length ? `${plural(r.tracks.length, 'song')} added to ${l.name}` : `Playlist ${l.name} added`, { label: 'Play now', run: () => void show.play(first, l.id) });
+          // Two ways to a show of one's own, right when the song is new.
+          if (one) this.toast(`The show for “${one.title}” runs by itself. Or make your own:`, [plan(one), { label: 'By hand', run: () => this.onStudio('hand', one) }], 15000);
+        } else {
+          const play = { label: 'Play now', run: () => void show.play(first, l.id) };
+          if (one) this.toast(`“${one.title}” added to ${l.name}`, this.guest ? [plan(one)] : [play, plan(one)], 12000);
+          else this.toast(r.tracks.length ? `${plural(r.tracks.length, 'song')} added to ${l.name}` : `Playlist ${l.name} added`, play);
+        }
         if (this.open !== 'songs' && !this.guest) this.toggle('songs');
         this.setlist.view(l.id);
         show.studyAhead(r.tracks.slice(1));

@@ -207,7 +207,9 @@ dialog dd { margin: 0; color: var(--ink2); }
 
 .toasts { position: absolute; left: 50%; bottom: calc(var(--dockh, 260px) - 84px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(560px, calc(100vw - 28px)); }
 .toast { display: flex; align-items: center; gap: 14px; max-width: 100%; padding: 11px 18px; border-radius: 6px; background: var(--ink); color: #111; font-weight: 600; pointer-events: auto; box-shadow: 0 8px 26px rgb(0 0 0 / 0.4); animation: rise 0.25s; }
-.toast button { flex: none; min-height: 32px; padding: 0 12px; margin: -4px -8px -4px 0; border-radius: 4px; background: #151514; color: #fff; font-weight: 650; }
+.toast > div { flex: none; display: flex; gap: 6px; margin: -4px -8px -4px 0; }
+.toast button { min-height: 36px; padding: 0 12px; border-radius: 4px; background: #151514; color: #fff; font-weight: 650; }
+.toast button:hover { background: #333331; }
 @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
 .catch { position: absolute; inset: 14px; display: grid; place-items: center; border: 3px dashed var(--ink); border-radius: 10px; background: rgb(9 9 9 / 0.72); text-align: center; padding: 24px; }
 .catch b { display: block; font: 900 clamp(48px, 8vw, 96px)/0.95 var(--display); }
@@ -232,7 +234,7 @@ dialog dd { margin: 0; color: var(--ink2); }
   input[type="range"].vol { width: 76px; }
   .steps { gap: 16px; font-size: 15px; }
 }
-@media (max-width: 980px) {
+@media (max-width: 1020px) {
   .steps li:not(.on) { display: none; }
   .deck { grid-template-columns: 1fr auto; row-gap: 2px; }
   .moves { grid-area: 1 / 1; justify-self: start; margin-left: -10px; }
@@ -243,6 +245,8 @@ dialog dd { margin: 0; color: var(--ink2); }
   .timeline { height: 72px; }
 }
 @media (max-width: 560px) {
+  .toast:has(button + button) { flex-wrap: wrap; justify-content: center; text-align: center; }
+  .toast:has(button + button) > div { margin: 0; }
   .dock { padding: 90px 14px calc(8px + env(safe-area-inset-bottom)); }
   .now img { width: 48px; height: 48px; }
   .now { gap: 11px; }

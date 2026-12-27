@@ -46,7 +46,7 @@ ok('the show in Rome counts', later.shows.includes('t2') && later.fans > 900, la
 
 // ---------------------------------------------------------------- the free show, one song by hand
 await page.click('#tour-more');
-await page.click('.menu button:has-text("Just watch a show")');
+await page.click('.menu button:has-text("Free show")');
 await until('back in the free show', () => window.tour.view === 'off' && !document.querySelector('.veil.down'));
 await page.mouse.move(400, 300);
 await page.click('#word-play');

@@ -1,0 +1,260 @@
+/* The desk by hand. Its rows are the rows of the keyboard: numbers, Q to P, A to K, Z to M. */
+.hand {
+  --gap: clamp(5px, 0.95vh, 10px);
+  --side: clamp(118px, 10.4vw, 176px);
+  --key: clamp(41px, 6.7vh, 66px);
+  --look: clamp(72px, 12.6vh, 156px);
+  --chip: clamp(32px, 5.1vh, 50px);
+  --name: 18px;
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: var(--side) minmax(0, 1fr) clamp(126px, 11vw, 176px);
+  grid-template-areas: "strip strip strip" "hits hits master" "banks looks master" "rays rays master" "tints tints master";
+  padding: 0 var(--edge) clamp(9px, 1.5vh, 18px);
+  touch-action: manipulation;
+  -webkit-touch-callout: none;
+}
+.hand p { margin: 0; }
+
+/* ------------------------------------------------------------ keys */
+.hand .hk { --led: var(--ink); position: relative; display: block; min-width: 0; width: 100%; height: 100%; padding: 0; border-radius: 6px; color: var(--ink); text-align: center; background: linear-gradient(#3d3a37, #2b2926); box-shadow: 0 1px 0 rgb(255 255 255 / 0.13) inset, 0 3px 0 #0e0d0c; touch-action: none; }
+.hand .hk u { position: absolute; z-index: 2; left: 50%; top: 7px; width: 26px; height: 4px; margin-left: -13px; border-radius: 2px; background: var(--led); opacity: 0.38; }
+.hand .hk b { font: 800 var(--name)/1 var(--display); letter-spacing: 0.005em; }
+.hand .hk i { font-style: normal; }
+.hand .hk.plain { display: grid; place-items: center; padding: 9px 3px 0; }
+.hand .hk kbd { position: absolute; z-index: 2; left: 7px; top: 6px; font: 600 12px/1 var(--text); color: rgb(246 244 239 / 0.62); }
+.hand .hk.down { transform: translateY(2px); box-shadow: 0 1px 0 rgb(255 255 255 / 0.1) inset, 0 1px 0 #0e0d0c; }
+.hand .hk.on { background: linear-gradient(color-mix(in srgb, var(--led) 24%, #55514d), color-mix(in srgb, var(--led) 12%, #3c3936)); }
+.hand .hk.on u { opacity: 1; box-shadow: 0 0 12px 2px var(--led); }
+.hand .hk:disabled { opacity: 0.36; cursor: default; }
+@media (hover: hover) {
+  .hand .hk.plain:not(.on, :disabled):hover { background: linear-gradient(#474340, #34312e); }
+}
+/* Chosen, not lit: which bank is under the fingers. */
+.hand .banks .hk[aria-pressed="true"] { background: var(--ink); color: #111; }
+.hand .banks .hk[aria-pressed="true"] u { background: #111; opacity: 0.25; box-shadow: none; }
+.hand .banks .hk.on[aria-pressed="true"] u { background: #d9a400; opacity: 1; }
+
+/* Keys with a little screen in them. */
+.hand .hk .face { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; background: #141312; }
+.hand .hk .pic { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.hand .hk.picture { background: #141312; }
+.hand .hk.picture .face { transition: opacity 0.12s; opacity: 0.62; }
+.hand .hk.picture::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgb(10 9 9 / 0.5), rgb(10 9 9 / 0) 34%, rgb(10 9 9 / 0) 45%, rgb(10 9 9 / 0.86)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.07) inset; }
+.hand .hk.picture b { position: absolute; z-index: 2; left: 7px; right: 5px; bottom: 7px; text-align: left; line-height: 0.92; text-shadow: 0 1px 4px rgb(0 0 0 / 0.9); }
+.hand .hk.picture kbd { color: rgb(246 244 239 / 0.86); text-shadow: 0 1px 3px #000; }
+.hand .hk.picture.on .face, .hand .hk.picture.down .face { opacity: 1; }
+.hand .hk.picture.on::after { box-shadow: 0 0 0 2.5px var(--led) inset; }
+.hand .hk.picture.on { box-shadow: 0 0 18px -2px var(--led), 0 3px 0 #0e0d0c; }
+.hand .hk.blank { background: #1d1b1a; box-shadow: 0 1px 2px rgb(0 0 0 / 0.5) inset; }
+/* Something held has pushed it aside, or the show underneath does it by itself. */
+.hand .hk.waits u { opacity: 1; animation: waits 0.5s ease-in-out infinite alternate; }
+@keyframes waits { from { opacity: 0.35; } }
+.hand .hk.self u { opacity: 1; background: none; box-shadow: 0 0 0 1.5px var(--led) inset; }
+.hand .hk.self .face { opacity: 0.85; }
+
+/* ------------------------------------------------------------ the display */
+.hand .strip { grid-area: strip; display: grid; grid-template-columns: 236px minmax(0, 1fr) auto; align-items: center; gap: 18px; padding-bottom: 1px; }
+.hand .next { display: flex; align-items: baseline; gap: 0.24em; font: 800 clamp(27px, 4vh, 38px)/1 var(--display); white-space: nowrap; }
+.hand .next b { font-weight: 800; }
+.hand .next .count { font-variant-numeric: tabular-nums; }
+.hand .next span:empty, .hand .next b:empty { display: none; }
+.hand .ahead.hot .next { color: #ffe14a; }
+.hand .ahead.last .count { font-size: 1.35em; line-height: 0.7; }
+.hand .here { display: flex; align-items: center; gap: 9px; margin-top: 4px; font-size: 14px; line-height: 1.2; color: var(--ink2); white-space: nowrap; overflow: hidden; }
+.hand .here > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.hand .beat { display: flex; gap: 4px; flex: none; }
+.hand .beat i { width: 11px; height: 5px; border-radius: 1.5px; background: rgb(246 244 239 / 0.2); }
+.hand .beat i.lit { background: var(--ink); }
+.hand .beat i.lit:first-child { background: #ffe14a; }
+.hand .road { min-width: 0; }
+.hand .timeline { height: clamp(42px, 6.6vh, 62px); }
+.hand .tape { display: block; width: 100%; height: 7px; margin-top: 2px; border-radius: 2px; background: rgb(246 244 239 / 0.07); }
+.hand .is-live .tape { visibility: hidden; }
+.hand .keeping { display: grid; align-items: center; justify-items: end; }
+.hand .keeping > * { grid-area: 1 / 1; }
+.hand .hint { font-size: 14px; line-height: 1.25; color: var(--ink2); max-width: 128px; text-align: right; pointer-events: none; transition: opacity 0.2s; }
+.hand .hint.gone { opacity: 0; }
+.hand .keep { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px 0 13px; border-radius: 6px; background: var(--ink); color: #111; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
+.hand .keep b { font: 700 16px/1.05 var(--text); white-space: nowrap; }
+.hand .keep i { width: 10px; height: 10px; border-radius: 50%; background: #e2382c; flex: none; }
+.hand .keep.ready { opacity: 1; visibility: visible; }
+.hand .keep:hover { background: #fff; }
+.hand .is-live .keeping { visibility: hidden; }
+
+/* ------------------------------------------------------------ rows */
+.hand .hits { grid-area: hits; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 6px repeat(9, minmax(0, 1fr)); gap: var(--gap); height: var(--key); }
+.hand .flashes, .hand .fires { display: contents; }
+.hand .fires > :first-child { grid-column: 7; }
+.hand .banks { grid-area: banks; display: grid; grid-template: 1fr 1fr / 1fr 1fr; gap: var(--gap); }
+.hand .banks .hk { --name: 16px; padding-inline: 5px; }
+.hand .banks b { line-height: 0.95; }
+.hand .looks { grid-area: looks; height: var(--look); }
+.hand .bank { height: 100%; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: var(--gap); }
+.hand .rays { grid-area: rays; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)) 6px repeat(3, minmax(0, 1.15fr)); gap: var(--gap); height: var(--key); }
+.hand .lasers, .hand .walls { display: contents; }
+.hand .walls > :first-child { grid-column: 10; }
+.hand .tints { grid-area: tints; display: grid; grid-template-columns: var(--side) repeat(18, minmax(0, 1fr)); gap: var(--gap); height: var(--chip); }
+.hand .tints .hk.plain b { font-size: 17px; }
+.hand .swatch { background: none; }
+.hand .swatch .face { inset: 0; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.16) inset; }
+.hand .swatch .face::after { content: ""; position: absolute; inset: 0; background: rgb(12 11 11 / 0.3); transition: background 0.12s; }
+.hand .swatch.on .face::after, .hand .swatch.down .face::after { background: none; }
+.hand .swatch u { display: none; }
+.hand .swatch.on { background: none; box-shadow: 0 0 0 2px var(--pane), 0 0 0 4.5px var(--ink); }
+.hand .swatch.self::after { content: ""; position: absolute; left: 50%; bottom: 5px; width: 7px; height: 7px; margin-left: -3.5px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #111; }
+.hand .swatch.waits { box-shadow: 0 0 0 2px var(--pane), 0 0 0 3.5px rgb(246 244 239 / 0.45); }
+.hand .swatch kbd { left: 4px; top: 4px; min-width: 16px; padding: 2px 3px 2.5px; border-radius: 3px; background: rgb(12 11 11 / 0.72); color: var(--ink); text-align: center; }
+
+/* ------------------------------------------------------------ the master */
+.hand .master { grid-area: master; display: grid; grid-template: minmax(0, 1fr) var(--key) / 46px minmax(0, 1fr); gap: var(--gap) 12px; margin-left: 10px; }
+.hand .paces { display: grid; gap: var(--gap); }
+.hand .master #all-off { grid-column: 1 / -1; }
+.hand .fader { position: relative; display: grid; justify-items: center; padding: 20px 0; cursor: grab; touch-action: none; border-radius: 6px; }
+.hand .fader:active { cursor: grabbing; }
+.hand .slot { position: relative; width: 6px; height: 100%; border-radius: 3px; background: linear-gradient(to top, #ffe9b8 calc(var(--v) * 100%), #0c0b0b 0); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.6), 0 1px 0 1px rgb(255 255 255 / 0.08); }
+.hand .slot::before { content: ""; position: absolute; top: 0; bottom: 0; left: -14px; width: 7px; background: repeating-linear-gradient(to top, rgb(246 244 239 / 0.34) 0 1px, transparent 1px calc((100% - 1px) / 10)); }
+.hand .fader .cap { position: absolute; left: 50%; bottom: calc(var(--v) * 100%); width: 38px; height: 26px; margin: 0 0 -13px -19px; border-radius: 4px; background: linear-gradient(#6b6661, #45413e 46%, #f6f4ef 46% 54%, #3a3734 54%, #2a2826); box-shadow: 0 1px 0 rgb(255 255 255 / 0.22) inset, 0 4px 8px rgb(0 0 0 / 0.55); }
+
+/* ------------------------------------------------------------ the header */
+.hand-tools .by { font-size: 15px; color: var(--ink2); white-space: nowrap; }
+.either { display: flex; padding: 3px; border-radius: 8px; background: #0f0e0d; box-shadow: 0 1px 2px rgb(0 0 0 / 0.6) inset; }
+.either button { min-height: 38px; padding: 0 13px; border-radius: 6px; font-weight: 650; white-space: nowrap; color: var(--ink2); }
+.either button:hover { color: var(--ink); }
+.either button[aria-checked="true"] { background: var(--ink); color: #111; }
+
+/* ------------------------------------------------------------ what opens above a key */
+.hand-pop { position: fixed; inset: auto; margin: 0; padding: 10px; border: 0; border-radius: 8px; background: #201e1d; color: var(--ink); font: 500 16px/1.3 var(--text); box-shadow: 0 0 0 1px rgb(255 255 255 / 0.1), 0 18px 60px rgb(0 0 0 / 0.7); }
+.gallery { width: min(980px, calc(100vw - 20px)); max-height: min(560px, calc(100dvh - 20px)); overflow: auto; overscroll-behavior: contain; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 8px; }
+.shot { display: block; border-radius: 5px; text-align: left; }
+.shot .face { position: relative; display: block; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 5px; background: #141312; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12); }
+.shot .pic { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; }
+.shot > span:last-child { display: block; padding: 4px 1px 2px; font: 700 16px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shot:hover .face { box-shadow: 0 0 0 2px rgb(246 244 239 / 0.6); }
+.shot.on .face { box-shadow: 0 0 0 3px var(--ink); }
+.writer { gap: 8px; width: min(440px, calc(100vw - 20px)); }
+.writer:popover-open { display: flex; }
+.writer input { flex: 1; min-width: 0; height: 46px; padding: 0 13px; border: 1px solid var(--line); border-radius: 6px; background: #100f0f; font-size: 17px; }
+.hand-ask p { margin: 0 0 14px; color: var(--ink2); }
+.hand-ask .ways { display: grid; gap: 8px; }
+.hand-ask .ways button { padding: 11px 16px 12px; border-radius: 6px; background: var(--press); text-align: left; }
+.hand-ask .ways button:hover { background: rgb(246 244 239 / 0.22); }
+.hand-ask .ways b { display: block; font-weight: 700; }
+.hand-ask .ways small { font-size: 15px; color: var(--ink2); }
+
+/* Letters of the keyboard are of no use where there is none. */
+@media (pointer: coarse) {
+  .hand .hk kbd { display: none; }
+}
+@media (max-width: 1240px) {
+  .hand { --name: 17px; }
+  .hand .strip { grid-template-columns: 210px minmax(0, 1fr) auto; gap: 14px; }
+  .hand-tools .by { display: none; }
+}
+
+/* ------------------------------------------------------------ phones: what thumbs need stays, the rest takes turns */
+.hand #tint-more { display: none; }
+.hand-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; padding: 2px; border-radius: 7px; background: #0f0e0d; }
+.hand-tabs button { min-height: 32px; border-radius: 5px; font: 800 17px/1 var(--display); color: var(--ink2); }
+.hand-tabs button[aria-selected="true"] { background: #4a4642; color: var(--ink); }
+.hand:is([data-shape="up"], [data-shape="side"]) {
+  --name: 16px;
+  --gap: 5px;
+  & .hk { border-radius: 5px; }
+  & .hk u { top: 6px; width: 22px; margin-left: -11px; }
+  & .hk.picture b { left: 5px; right: 3px; bottom: 5px; }
+  & .banks { grid-template: 1fr / repeat(4, minmax(0, 1fr)); }
+  & .hk.plain { padding-top: 8px; }
+  & .banks .hk { padding-top: 5px; }
+  & .banks .hk u { top: 4px; height: 3px; }
+  & .bank { grid-template: 1fr 1fr / repeat(5, minmax(0, 1fr)); }
+  & .fires > :first-child, & .walls > :first-child { grid-column: auto; }
+  & .hk i { display: none; }
+  & .lasers .hk span { display: inline-block; }
+  & .lasers .hk span::first-letter { text-transform: uppercase; }
+
+  /* One of the smaller groups at a time. */
+  & .rays, & .tints, & .master { grid-area: more; height: auto; margin: 0; display: none; }
+  &[data-tab="rays"] .rays, &[data-tab="walls"] .rays { display: block; }
+  &[data-tab="rays"] .walls, &[data-tab="walls"] .lasers { display: none; }
+  &[data-tab="tints"] .tints, &[data-tab="master"] .master { display: grid; }
+  & .lasers, & .walls { height: 100%; display: grid; gap: var(--gap); }
+  & .walls { grid-template: 1fr / repeat(3, minmax(0, 1fr)); }
+
+  /* The fader lies down. */
+  & .fader { padding: 0 18px; align-items: center; justify-items: stretch; }
+  & .slot { width: 100%; height: 6px; background: linear-gradient(to right, #ffe9b8 calc(var(--v) * 100%), #0c0b0b 0); }
+  & .slot::before { display: none; }
+  & .cap { left: calc(var(--v) * 100%); bottom: 50%; width: 26px; height: 34px; margin: 0 0 -17px -13px; background: linear-gradient(to right, #6b6661, #45413e 46%, #f6f4ef 46% 54%, #3a3734 54%, #2a2826); }
+  & .paces { grid-template-columns: repeat(3, minmax(0, 1fr)); direction: rtl; }
+  & .paces > * { direction: ltr; }
+  & .either button { flex: 1; min-height: 0; padding: 0 6px; }
+  & .soft { min-height: 0; padding: 0 10px 0 8px; gap: 5px; font-size: 15px; white-space: nowrap; }
+
+  /* What comes next stands on the stage, where the eyes are. */
+  & .ahead { position: absolute; left: 8px; bottom: calc(100% + 8px); padding: 7px 12px 7px 11px; border-radius: 6px; background: rgb(14 13 12 / 0.78); }
+  & .ahead .next { font-size: 27px; }
+  & .keeping { position: absolute; right: 8px; bottom: calc(100% + 8px); }
+  & .hint { display: none; }
+}
+.hand[data-shape="up"] {
+  padding: 0 8px 8px;
+  grid-template: "strip" auto "banks" 32px "looks" clamp(88px, 11.4vh, 210px) "tabs" auto "more" clamp(72px, 9.2vh, 130px) "hits" auto / minmax(0, 1fr);
+  & .strip { display: block; padding: 0; }
+  & .timeline { height: 39px; }
+  & .tape { height: 4px; margin: 0; }
+  & .hand-tabs button { min-height: 29px; }
+  & .looks { height: auto; }
+  & #all-off b { line-height: 0.92; }
+  & .hand-tabs { grid-area: tabs; }
+  & .hits { height: auto; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: clamp(38px, 5vh, 72px); }
+  & .lasers { grid-template: 1fr 1fr / repeat(4, minmax(0, 1fr)); }
+  & .tints { grid-template: 1fr 1fr / repeat(10, minmax(0, 1fr)); }
+  & #tint-song { grid-column: span 2; }
+  & #tint-song b { font-size: 15px; line-height: 0.95; }
+  & .master { grid-template: 1fr 1fr / minmax(0, 1fr) auto; }
+}
+.hand[data-shape="side"] {
+  height: calc(62dvh - 47px);
+  padding: 0 max(8px, env(safe-area-inset-right)) 7px max(8px, env(safe-area-inset-left));
+  gap: var(--gap) 9px;
+  grid-template: "flash banks fire" 30px "flash more fire" minmax(38px, 0.42fr) "flash looks fire" minmax(0, 1fr) / minmax(0, 17fr) minmax(0, 57fr) minmax(0, 26fr);
+  & .hits, & .strip { display: contents; }
+  & .road { display: none; }
+  & .looks { height: auto; min-height: 0; }
+  & .flashes, & .fires { display: grid; gap: var(--gap); grid-auto-rows: minmax(0, 1fr); }
+  & .flashes { grid-area: flash; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  & .fires { grid-area: fire; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  & .lasers { grid-template: 1fr / repeat(8, minmax(0, 1fr)); }
+  & #all-off b { font-size: 15px; line-height: 0.92; }
+  & .tints { grid-template: 1fr / repeat(12, minmax(0, 1fr)); }
+  & #tint-song { grid-column: span 2; }
+  & #tint-song b, & #tint-more b { font-size: 14px; line-height: 0.92; }
+  & #tint-more { display: grid; }
+  & .tints:not(.second) .swatch:nth-of-type(n + 11), & .tints.second .swatch:nth-of-type(-n + 10) { display: none; }
+  &[data-tab="master"] .master { display: flex; }
+  & .fader { flex: 1; }
+  & .either { flex: none; }
+  & .either button { padding: 0 8px; font-size: 15px; }
+  & .paces { flex: 0 0 136px; order: 1; }
+  & .soft { flex: none; font-size: 0; gap: 0; padding: 0 9px; }
+}
+.studio-head:has(.hand-tabs) { gap: 8px; }
+.hand-tools .hand-tabs button { min-height: 34px; padding: 0 9px; }
+@media (max-width: 740px) {
+  .hand[data-shape="side"] {
+    --name: 14.5px;
+    & .fader { padding: 0 14px; }
+    & .paces { flex-basis: 80px; }
+    & .paces b { font-size: 0; }
+    & .paces b::after { content: attr(data-short); font-size: 16px; }
+  }
+}
+/* Not even two fingers high: do without the way through the song. */
+@media (max-height: 700px) {
+  .hand[data-shape="up"] .strip { display: contents; }
+  .hand[data-shape="up"] .road { display: none; }
+}
+/* The plates on the stage and a message do not cover each other. */
+body.in-studio:has(.hand:is([data-shape="up"], [data-shape="side"])) #ui .toasts { bottom: calc(var(--studio, 400px) + 72px); }

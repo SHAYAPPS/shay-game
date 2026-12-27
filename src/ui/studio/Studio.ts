@@ -28,6 +28,9 @@ export class Studio implements Frame {
   /** The song the room was entered with. */
   private song: Track | null = null;
   private wantsRoom: RoomName | null = null;
+  /** The song somebody wants to work on is still on its way to the stage. */
+  private coming = false;
+  private turn = 0;
 
   constructor(readonly show: Show, readonly ui: Interface) {
     this.el.append(
@@ -38,6 +41,8 @@ export class Studio implements Frame {
       this.body,
     );
     document.getElementById('ui')!.before(this.el);
+    // A mouse click up here should not leave the space bar stuck on a button.
+    this.el.querySelector('header')!.addEventListener('click', (e) => e.detail > 0 && document.activeElement instanceof HTMLButtonElement && document.activeElement.blur());
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
     window.addEventListener('blur', () => this.room?.letGo());
@@ -77,15 +82,22 @@ export class Studio implements Frame {
     this.wantsRoom = name;
     show.stay(name === 'plan');
     show.handsOn(true, false);
-    this.render();
     // What already plays goes on playing; anything else is put on stage and waits.
-    if (!live && (track!.id !== show.track?.id || show.phase === 'idle' || (!show.map && show.phase !== 'loading'))) await show.stand(track!.id);
+    const turn = ++this.turn;
+    const here = live || (track!.id === show.track?.id && ['playing', 'paused', 'loading'].includes(show.phase));
+    this.coming = !here;
+    this.render();
+    if (!here) await show.stand(track!.id);
+    if (turn !== this.turn) return;
+    this.coming = false;
     this.settle();
   }
   go(to: RoomName | null) {
     if (to) return void this.open(to);
     if (!this.on) return;
     const { show, ui } = this;
+    this.turn++;
+    this.coming = false;
     this.shut();
     this.wantsRoom = null;
     this.el.hidden = true;
@@ -113,7 +125,8 @@ export class Studio implements Frame {
     const name = this.wantsRoom;
     if (!name || !this.on) return;
     const busy = show.phase === 'loading' || show.phase === 'between';
-    if (busy) return this.wait();
+    // Between two songs a desk that is being played stays where it is, and says itself what comes next.
+    if (busy || this.coming) return this.room?.name === 'hand' && !this.coming ? undefined : this.wait();
     if (name === 'plan' && !show.map) {
       this.ui.toast(show.track && show.duration > 15 * 60 ? 'Only songs of up to fifteen minutes can be planned.' : 'This song is not on stage yet. Try again in a moment.');
       return this.go(null);

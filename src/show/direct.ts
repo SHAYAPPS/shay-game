@@ -118,7 +118,7 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
   for (const c of row('fx')) fx.push(...shots(grid, c));
   fx.sort((a, b) => a.t - b.t);
   const holds: Hold[] = row('flash').map((c) => ({ t: c.t, end: c.end, what: c.what as FlashKind, power: c.power ?? 1 }));
-  return { seed: auto.seed, style: auto.style, cues, fx, palettes: auto.palettes, words: auto.words, holds };
+  return { seed: auto.seed, style: auto.style, cues, fx, palettes: auto.palettes, words: auto.words, own: true, holds };
 }
 
 /** Everything one clip of fire or paper sets off. */
@@ -167,7 +167,10 @@ export function recommend(map: SongMap, auto: ShowPlan): Clip[] {
   const out: Clip[] = [];
   let id = 1;
   const add = (row: Row, what: string, t: number, end: number, more: Partial<Clip> = {}) => {
-    if (end - t > 0.02) out.push({ id: id++, row, what, t: Math.max(0, t), end: Math.min(map.duration, Math.max(end, t + LEAST)), ...more });
+    // Two reasons for the same flash at the same moment are still one flash.
+    const twin = row === 'flash' ? out.findIndex((c) => c.row === row && c.what === what && c.t < end + 0.03 && c.end > t - 0.03) : -1;
+    if (twin >= 0) out[twin] = { ...out[twin], t: Math.min(out[twin].t, Math.max(0, t)), end: Math.max(out[twin].end, Math.min(map.duration, end)) };
+    else if (end - t > 0.02) out.push({ id: id++, row, what, t: Math.max(0, t), end: Math.min(map.duration, Math.max(end, t + LEAST)), ...more });
   };
   // Lights: one clip for as long as a look stays on inside one part of the song.
   for (let i = 0; i < auto.cues.length; ) {

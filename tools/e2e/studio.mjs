@@ -121,6 +121,17 @@ const white = await app(async () => {
   return out;
 });
 ok('all white is white for every lamp', white.lit > 200 && white.green === 0, white);
+const wall = await app(async () => {
+  const s = window.headliner;
+  const { screens } = s.world;
+  const one = ['palms', 'dunes', 'beasts', 'eye'].find((n) => !screens.ready.has(n));
+  const old = screens.current;
+  s.hand.put({ row: 'wall', what: one, shelf: '', bars: 8 });
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  return { one, kept: screens.current === old || screens.ready.has(one) };
+});
+ok('a new picture is made ready while the old one stays', wall.one && wall.kept, wall);
+await until('and then it is there', (n) => window.headliner.world.screens.current === n, wall.one);
 await app(() => window.headliner.hand.setAlone(false));
 await app(() => window.headliner.hand.clear());
 await until('without hands the plan underneath runs', () => window.headliner.world.runner.cue === window.headliner.plan.cues.find((c) => window.headliner.sig.t >= c.t && window.headliner.sig.t < c.end));

@@ -75,6 +75,12 @@ export class Screens {
   private news = 0;
   /** What is on the wall now, for the interface. */
   current = '';
+  /** Rather show an old picture a little longer than wait for a new one. */
+  patient = false;
+  private renderer: THREE.WebGLRenderer | null = null;
+  /** Pictures the graphics card knows, and those it is working on. */
+  private readonly ready = new Set<string>();
+  private readonly coming = new Map<string, Promise<void>>();
 
   constructor(width = 1680, height = 500) {
     this.rt = new THREE.WebGLRenderTarget(width, height, {
@@ -284,20 +290,32 @@ export class Screens {
 
   /** Compile what a show will need ahead of time, so nothing stutters at the first drop. */
   async prepare(renderer: THREE.WebGLRenderer, plan: ShowPlan | null, art = this.shared.uHasArt.value > 0) {
+    this.renderer = renderer;
     const names = new Set<string>(['silk']);
     for (const c of plan?.cues ?? []) names.add(Screens.choose(c.look.screens, c.visual, art));
+    const mine = this.compile([...names]);
+    await Promise.all([mine, ...[...names].map((n) => this.coming.get(n))]);
+  }
+  /** Have the graphics card make pictures ready in the background. */
+  private async compile(names: string[]) {
+    const fresh = names.filter((n) => !this.ready.has(n) && !this.coming.has(n));
+    if (!fresh.length || !this.renderer) return;
     const s = new THREE.Scene();
-    for (const n of names) {
+    for (const n of fresh) {
       const m = new THREE.Mesh(this.quad, this.material(this.slots[0], n));
       m.frustumCulled = false;
       s.add(m);
       this.material(this.slots[1], n);
     }
-    try {
-      await renderer.compileAsync(s, this.cam);
-    } catch {
-      // Compiling lazily later is fine too.
-    }
+    // Where this fails, the picture is made when it is first drawn.
+    const job = this.renderer.compileAsync(s, this.cam).then(() => {}, () => {}).then(() => {
+      for (const n of fresh) {
+        this.ready.add(n);
+        this.coming.delete(n);
+      }
+    });
+    for (const n of fresh) this.coming.set(n, job);
+    await job;
   }
 
   update(run: Runner, sig: Signals, dt: number, time: number, safe: boolean) {
@@ -319,9 +337,12 @@ export class Screens {
     // Which picture, and how to get to it.
     const sc = run.screen;
     const key = `${sc.family}/${sc.index}`;
-    if (key !== this.key) {
+    const name = key === this.key ? this.current : Screens.choose(sc.family, sc.index, S.uHasArt.value > 0);
+    // Somebody may ask for a picture nobody has prepared. The old one stays until it is there, or the whole stage would stutter.
+    const late = this.patient && this.current !== '' && !this.ready.has(name);
+    if (late) void this.compile([name]);
+    if (key !== this.key && !late) {
       this.key = key;
-      const name = Screens.choose(sc.family, sc.index, S.uHasArt.value > 0);
       const seed = (sc.index % 97) + 3.7;
       this.active ^= 1;
       const s = this.slots[this.active];

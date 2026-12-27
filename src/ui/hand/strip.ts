@@ -12,7 +12,7 @@ import { Takes, type Reel } from './takes';
 export class Strip {
   private readonly ahead = new Ahead();
   private readonly timeline = new Timeline((t) => this.show.seek(t));
-  private readonly tape = h('canvas', { class: 'tape', 'aria-hidden': 'true' });
+  private readonly tape = h('canvas', { class: 'played', 'aria-hidden': 'true' });
   private readonly bKeep = h('button', { type: 'button', class: 'keep', id: 'hand-keep', title: 'Make a show for this song out of what you have played', onclick: () => this.takes.now && this.keep(this.takes.now) }, h('i', null), h('b', null, 'Keep as my show'));
   private readonly hint = h('p', { class: 'hint' });
   readonly el = h('div', { class: 'strip' }, this.ahead.el, h('div', { class: 'road' }, this.timeline.el, this.tape), h('div', { class: 'keeping' }, this.hint, this.bKeep));

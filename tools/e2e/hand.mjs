@@ -52,6 +52,20 @@ async function computer() {
   const all = await app(() => new Set([...document.querySelectorAll('.bank .hk[data-what]')].map((e) => e.dataset.what)).size);
   same('all 28 looks are on the banks', all, 28);
 
+  // Both rooms are on one page. In the finished build all styles are in one sheet, so there this finds nothing.
+  same('no styles of the other rooms reach the desk', await app(() => {
+    const mine = [...document.querySelectorAll('.hand, .hand *, .hand-tools *')];
+    const out = [];
+    const walk = (rules) => {
+      for (const r of rules) {
+        if (r.selectorText?.includes('.') && mine.some((e) => e.matches(r.selectorText))) out.push(r.selectorText);
+        if (r.cssRules?.length) walk(r.cssRules);
+      }
+    };
+    for (const s of document.styleSheets) if (/\/(plan|tour)\//.test(s.ownerNode.dataset.viteDevId ?? '')) walk(s.cssRules);
+    return out;
+  }), []);
+
   // ------------------------------------------------------------ mouse
   await over(pad(a));
   await mouse.down();

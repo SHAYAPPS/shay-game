@@ -270,6 +270,20 @@ async function crew() {
   same('Enter puts it at the playhead', await plan('tint'), [`${name} 41-57`]);
   ok('it is said aloud', await app((n) => document.querySelector('.plan [role="status"]').textContent === `${n} is now at bar 41.`, name));
 
+  await app(() => window.studio.room.board.ruler.focus());
+  await page.keyboard.press('Tab');
+  while (!(await app(() => document.activeElement.classList.contains('piece') && !document.activeElement.classList.contains('idea')))) await page.keyboard.press('Tab');
+  ok('getting to a piece with the tab key selects it', await app(() => document.activeElement.classList.contains('sel')));
+  await page.keyboard.press('Enter');
+  ok('Enter goes to its settings', await app(() => !!document.activeElement.closest('.plan-clip')));
+  await page.keyboard.press('Escape');
+  ok('Escape lets go of it, and the keyboard stays there', await app(() => document.querySelector('.plan-clip').hidden && document.activeElement.classList.contains('piece') && !document.querySelector('.piece.sel')));
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Control+z');
+  same('Delete means the piece that has the keyboard, and can be undone', [(await plan()).length, await app(() => window.studio.room.book.canRedo)], [2, true]);
+  await app(() => document.activeElement.blur());
+  await app(() => window.studio.room.pick([]));
+
   // -------------------------------------------------------------- moving through the song
   await page.mouse.move(640, 150);
   const x = await app(() => { const { board } = window.studio.room; board.centre(75); return board.scroll.getBoundingClientRect().left + window.headliner.map.sections[5].start * board.pps - board.x; });

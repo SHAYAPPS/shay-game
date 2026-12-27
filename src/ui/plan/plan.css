@@ -1,7 +1,8 @@
 /* The timeline: a dark board with pieces of tape on it, and a shelf below. The whole panel takes 58% of the height. */
 .plan { --head: 58px; --over: 44px; --ruler: 35px; --names: calc(var(--edge) + 122px); --tabs: 42px; --cards: 112px; --shot: 136px; position: relative; display: grid; grid-template: var(--over) minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "over" "time" "shelf"; height: min(calc(58dvh - var(--head) - env(safe-area-inset-bottom)), 520px); }
 .plan-tools { display: flex; align-items: center; gap: 2px; }
-#plan-all { min-height: 40px; padding: 0 14px; white-space: nowrap; }
+#plan-all { display: inline-block; min-height: 40px; padding: 0 14px; white-space: nowrap; }
+#plan-all[hidden] { display: none; }
 .plan .ic.toggle[aria-pressed="true"], .plan-tools .ic.toggle[aria-pressed="true"] { color: #ffe14a; background: none; }
 .plan .ic.toggle[aria-pressed="true"]:hover, .plan-tools .ic.toggle[aria-pressed="true"]:hover { background: var(--press); }
 .plan-bar { display: none; }
@@ -200,6 +201,9 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
 
 /* ------------------------------------------------------------ smaller windows */
 .plan .brief { display: none; }
+@media (max-width: 1380px) {
+  #plan-all .ideas { display: none; }
+}
 @media (max-width: 1240px) {
   .plan-clip, .fields { gap: 16px; }
   .plan-clip .doing .soft span { display: none; }

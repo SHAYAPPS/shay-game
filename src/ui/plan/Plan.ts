@@ -45,6 +45,8 @@ export class Plan implements Room {
   private stash: { list: Clip[]; grid: Grid } | null = null;
   /** A message that offers to take back the last step. */
   private said: { gone(): void; about: Clip[] } | null = null;
+  /** The keyboard goes back to a piece without selecting it again. */
+  private quiet = false;
   /** Steps with the arrow keys belong together until something else happens. */
   private walk: { base: Clip[]; now: Clip[]; by: number } | null = null;
   /** Where a finger holds the song right now. */
@@ -110,7 +112,7 @@ export class Plan implements Room {
     this.board.el.append(this.offer, this.note);
     this.hands.turn(this.body);
     // How much of the panel the header takes, so that all of it together is as high as it should be.
-    new ResizeObserver(() => this.body.isConnected && this.body.style.setProperty('--head', `${this.body.offsetTop}px`)).observe(this.body);
+    new ResizeObserver(() => this.measure()).observe(this.body);
     this.tools = h('div', { class: 'plan-tools' });
     const narrow = matchMedia(UPRIGHT);
     const settle = () => {
@@ -128,13 +130,17 @@ export class Plan implements Room {
     this.board.el.addEventListener('focusin', (e) => {
       const el = (e.target as Element).closest<HTMLElement>('.piece:not(.idea)');
       // Whoever comes with the keyboard selects by getting there.
-      if (el?.matches(':focus-visible') && !this.hands.busy && !this.picked.has(Number(el.dataset.id))) this.pick([Number(el.dataset.id)]);
+      if (el?.matches(':focus-visible') && !this.quiet && !this.hands.busy && !this.picked.has(Number(el.dataset.id))) this.pick([Number(el.dataset.id)]);
     });
   }
 
   // ------------------------------------------------------------------ the room
+  private measure() {
+    if (this.body.isConnected) this.body.style.setProperty('--head', `${this.body.offsetTop}px`);
+  }
   enter() {
     const { show } = this.frame;
+    this.measure();
     if (!this.book || this.book.id !== show.track!.id || this.book.map !== show.map) this.book = new Book(show, () => this.draw());
     const { book } = this;
     book.hints = this.hints;
@@ -204,7 +210,7 @@ export class Plan implements Room {
     this.bHints.setAttribute('aria-pressed', String(this.hints));
     const n = book.begun && this.hints ? book.ideas.length : 0;
     this.bAll.hidden = !n;
-    if (n) this.bAll.textContent = `Use all ${n}`;
+    if (n) this.bAll.replaceChildren(`Use all ${n}`, h('span', { class: 'ideas' }, n === 1 ? ' idea' : ' ideas'));
     this.note.hidden = !book.off;
     this.over.set(book.map, this.frame.show.plan, book.clips);
   }
@@ -393,6 +399,7 @@ export class Plan implements Room {
     this.board.stick(fresh);
     const first = clips.find((c) => c.id === fresh[0])!;
     this.board.reveal(first.t);
+    if (this.board.el.contains(document.activeElement)) this.board.piece(first.id)?.el.focus({ preventScroll: true });
     this.say(`Copied to ${barText(grid, first.t).toLowerCase()}.`);
   }
   private duplicate() {
@@ -496,7 +503,9 @@ export class Plan implements Room {
       if (!this.picked.size) return false;
       const back = this.clip.el.contains(t) ? this.board.piece([...this.picked][0])?.el : null;
       this.pick([]);
+      this.quiet = true;
       back?.focus({ preventScroll: true });
+      this.quiet = false;
       return true;
     }
     if (this.carry.busy || this.hands.busy) return e.code === 'Space';
@@ -516,9 +525,15 @@ export class Plan implements Room {
     }
     if (e.altKey) return false;
     const board = this.board.el.contains(t);
+    /** The piece that has the keyboard. Where nothing is selected, keys mean this one. */
+    const el = t.closest<HTMLElement>('.piece');
+    const mine = () => {
+      if (el && !this.picked.size && !el.classList.contains('idea')) this.pick([Number(el.dataset.id)]);
+    };
     switch (e.key) {
       case 'Delete':
       case 'Backspace':
+        mine();
         this.remove();
         return true;
       case 'ArrowLeft':
@@ -537,11 +552,11 @@ export class Plan implements Room {
       case 'ArrowUp':
       case 'ArrowDown': return board && this.jump(t, e.key === 'ArrowUp' ? -1 : 1);
       case 'Enter': {
-        const el = t.closest<HTMLElement>('.piece');
         if (!el) return false;
         const idea = el.classList.contains('idea') ? this.board.idea(Number(el.dataset.id)) : null;
-        if (idea) this.take(idea);
-        else this.clip.focus();
+        if (idea) return this.take(idea), true;
+        mine();
+        this.clip.focus();
         return true;
       }
       case '?': showHelp(); return true;

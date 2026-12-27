@@ -195,16 +195,20 @@ export class Lasers {
           break;
         case 'grid': {
           const sway = 0.12 * Math.sin(TAU * x * 0.25);
+          // Beams are only drawn right when their direction has length one.
+          const line = (px: number, py: number, pz: number, dx: number, dy: number, dz: number, len: number, fall: number) => {
+            const m = Math.hypot(dx, dy, dz);
+            beams.push(px, py, pz, dx / m, dy / m, dz / m, c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022 * fine, 0.0005, len, 0.35, 0.95, fall);
+          };
           for (let i = 0; i < 12; i++) {
             const u = (i / 11) * 2 - 1;
             // A wall of verticals, and rungs shot across the stage from both sides.
-            const p = [u * L.grid.half, L.grid.y, L.grid.z] as const;
-            beams.push(p[0], p[1], p[2], sway * 0.6 + u * 0.04, 1, 0.1 + 0.1 * Math.cos(TAU * x * 0.25), c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022 * fine, 0.0005, L.grid.high, 0.35, 0.95, 0.012);
+            line(u * L.grid.half, L.grid.y, L.grid.z, sway * 0.6 + u * 0.04, 1, 0.1 + 0.1 * Math.cos(TAU * x * 0.25), L.grid.high, 0.012);
           }
           for (let i = 0; i < 7; i++) {
             const y = L.grid.rungY + i * L.grid.rungStep + L.grid.rungStep * 0.2857 * Math.sin(TAU * x * 0.5 + i);
             const l = i & 1 ? -1 : 1;
-            beams.push(l * L.grid.rungX, y, L.grid.rungZ, -l, -0.02 + sway * 0.12, 0.05, c[0] * GAIN * k, c[1] * GAIN * k, c[2] * GAIN * k, 0.022 * fine, 0.0005, L.grid.rungX * 2, 0.35, 0.95, 0.006);
+            line(l * L.grid.rungX, y, L.grid.rungZ, -l, -0.02 + sway * 0.12, 0.05, L.grid.rungX * 2, 0.006);
           }
           break;
         }

@@ -122,12 +122,14 @@ export class HandRoom implements Room {
       this.show.handsOn(true, this.alone);
       this.fader.value = 1;
       this.bank = 0;
+      document.body.dataset.hand = this.shape;
     }
     this.setUp();
   }
   leave() {
     if (!this.on) return;
     this.on = false;
+    delete document.body.dataset.hand;
     const r = this.takes.close();
     this.play.reset();
     this.walls.leave();
@@ -224,6 +226,8 @@ export class HandRoom implements Room {
     const shape: Shape = LOW.matches ? 'side' : NARROW.matches ? 'up' : 'wide';
     if (shape === this.shape) return;
     this.shape = this.body.dataset.shape = shape;
+    // The header and the messages of the page make room as well.
+    if (this.on) document.body.dataset.hand = shape;
     if (shape === 'wide') {
       this.tools.replaceChildren(this.bTake, h('span', { class: 'by', 'aria-hidden': 'true' }, 'Runs by itself'), this.either);
       this.master.append(this.bOff);

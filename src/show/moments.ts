@@ -1,6 +1,6 @@
 import type { SectionKind } from '../audio/analysis/types';
 import { clamp } from '../core/math';
-import { itemOf, WORDS, type Row } from './catalogue';
+import { alone, itemOf, WORDS, type Row } from './catalogue';
 import { LEAST, nextId, put, type Clip, type Grid, type Pattern } from './own';
 
 /** Where a moment is being put, and how much room it has. */
@@ -23,6 +23,16 @@ export interface Moment {
 }
 
 /**
+ * The beat from which a scene counts its bars. That is where it is put, unless the song has not found its beat yet:
+ * then it is the first bar line to come.
+ */
+function counted(grid: Grid, t: number): number {
+  const b = grid.beat(t);
+  const { meter } = grid.map;
+  return b < -0.02 ? Math.ceil(b / meter - 0.01) * meter : b;
+}
+
+/**
  * What happens when, written down in bars. A place is a number of bars from the start, or below zero back from the end;
  * `beat` is the length of a beat, also in bars.
  */
@@ -32,18 +42,21 @@ class Score {
   readonly bars: number;
   readonly beat: number;
   private readonly p: Place;
+  private readonly from: number;
   constructor(p: Place) {
     this.p = p;
     this.beat = 1 / p.grid.map.meter;
-    this.bars = Math.max(1, Math.round((p.grid.beat(p.end) - p.grid.beat(p.t)) * this.beat));
+    this.from = counted(p.grid, p.t);
+    this.bars = Math.max(1, Math.round((p.grid.beat(p.end) - this.from) * this.beat));
   }
   private at(bar: number): number {
     const { grid, t, end } = this.p;
-    return clamp(grid.time(grid.beat(bar < 0 ? end : t) + bar / this.beat), t, end);
+    return clamp(grid.time((bar < 0 ? grid.beat(end) : this.from) + bar / this.beat), t, end);
   }
   /** Something from one place to another, or to the end. */
   on(row: Row, what: string, from = 0, to = this.bars, more: Partial<Clip> = {}) {
-    const [t, end] = [this.at(from), to >= this.bars ? this.p.end : this.at(to)];
+    // Lights, colours and screens are there from the very start, even before the first beat.
+    const [t, end] = [from === 0 && alone(row) ? this.p.t : this.at(from), to >= this.bars ? this.p.end : this.at(to)];
     if (end - t > LEAST) this.clips.push({ row, what, t, end, ...more });
     return this;
   }
@@ -233,7 +246,7 @@ export const MOMENTS: Moment[] = [
 /** How long a moment would last here. */
 export function room(grid: Grid, m: Moment, t: number): number {
   const s = grid.section(t);
-  const most = grid.bars(t, m.bars);
+  const most = grid.time(counted(grid, t) + m.bars * grid.map.meter);
   return Math.min(grid.map.duration, s && s.end - t > grid.barLen ? Math.min(most, s.end) : most);
 }
 /** Take some rows out of a stretch of the plan. What began just before it may finish. */

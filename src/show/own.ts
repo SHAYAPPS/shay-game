@@ -189,7 +189,8 @@ export function fit(grid: Grid, clips: Clip[], item: Item, t: number): number {
     if (end - t > grid.barLen * 32) end = grid.bars(t, 16);
   }
   const next = clips.filter((c) => c.row === item.row && c.t > t + EPS).sort(byTime)[0];
-  if (next && next.t - t > grid.beatLen && next.t < end) end = next.t;
+  // A single beat is still worth lighting. Beats are never exactly alike, so one that is a little short counts as well.
+  if (next && next.t - t > grid.beatLen * 0.9 && next.t < end) end = next.t;
   return Math.min(D, Math.max(end, t + LEAST));
 }
 /** A new clip of something from the catalogue at this moment. */

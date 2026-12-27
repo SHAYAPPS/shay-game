@@ -41,6 +41,7 @@ same('adding a song twice keeps one', (await titles()).length, 5);
 // A folder becomes a playlist.
 await page.setInputFiles('#song-folder', join(tmp, 'Road Trip'));
 await until('the folder is a playlist', () => window.headliner.library.lists.some((l) => l.name === 'Road Trip' && l.tracks.length === 2));
+await until('and it is shown', () => document.querySelector('#which-list').selectedOptions[0].textContent === 'Road Trip' && document.querySelectorAll('#songs .song').length === 2);
 same('names come from tags or the file name', (await titles()).sort(), ['In A Folder', 'Untagged Song']);
 ok('the cover beside the songs is used', await app(() => [...window.headliner.library.tracks.values()].find((q) => q.title === 'Untagged Song').art instanceof Blob));
 same('artist from the file name', await app(() => [...window.headliner.library.tracks.values()].find((q) => q.title === 'Untagged Song').artist), 'The Wavs');

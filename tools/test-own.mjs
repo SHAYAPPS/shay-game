@@ -51,6 +51,10 @@ const half = grid.snap((drop.start + drop.end) / 2, 'bar');
 same('or the rest of it', put('look', 'Supernova', half), [half, drop.end]);
 same('dropped on a clip they take the rest of that clip', put('look', 'Vortex', 25, p), [25, 40]);
 same('they stop before the next one', put('look', 'Vortex', drop.start, [L(1, 'Pulse', drop.start + 8, drop.start + 30)]), [drop.start, drop.start + 8]);
+for (const s of songs) {
+  const over = [...s.map.bars].slice(2, -2).filter((x) => O.fit(s.grid, [L(1, 'Pulse', x, x + 8)], item('look', 'Vortex'), s.grid.time(s.grid.beat(x) - 1)) > x + 0.02);
+  same(`${s.id}: one beat before the next one there is room for a beat, everywhere`, over.length, 0);
+}
 same('one bang is one bang', put('fx', 'flame', 30), [30, 30.55]);
 
 // ---------------------------------------------------------------- shots

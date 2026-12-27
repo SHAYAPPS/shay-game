@@ -52,6 +52,26 @@ for (const [bpm, meter] of [[128, 4], [74, 4], [174, 4], [92, 3]]) for (let bars
     if (!lay(grid, [said], m, t).some((c) => c.what === 'words' && c.t === said.t && c.end === said.end)) wrong.words.push(id);
   });
 }
+// The very beginning of a song, before its first beat: everything waits for the beat, but the lights are there at once.
+const early = { late: [], holes: [], long: [] };
+for (const [bpm, meter] of [[128, 4], [92, 3]]) for (const bars of [4, 16, 20]) {
+  const map = song(bpm, meter, bars + 2);
+  const part = (kind, bar, z, start) => ({ kind, start, end: map.bars[z], bar, bars: z - bar, energy: 0.5 });
+  map.sections = [part('intro', 0, bars, 0), part('drop', bars, bars + 7, map.bars[bars])];
+  const grid = new Grid(map);
+  for (const m of MOMENTS) {
+    const id = `${m.id}, ${bars} bars at ${bpm}`;
+    const end = room(grid, m, 0);
+    const clips = lay(grid, [], m, 0);
+    const off = (x) => Math.abs(grid.beat(x) * 4 - Math.round(grid.beat(x) * 4)) > 0.02;
+    if (clips.some((c) => (c.t > 0 ? off(c.t) : !['look', 'tint', 'wall'].includes(c.row)))) early.late.push(id);
+    if (['look', 'tint', 'wall'].some((row) => clips.some((c) => c.row === row) && !clips.some((c) => c.row === row && c.t === 0))) early.holes.push(id);
+    if (Math.abs(end - map.bars[Math.min(bars, m.bars)]) > 0.002) early.long.push(`${id}: ${end}`);
+  }
+}
+none('before the first beat of a song everything waits for it', early.late);
+none('only lights, colours and screens are there at once', early.holes);
+none('and it ends on a bar line', early.long);
 ok('moments were put into parts of 1 to 33 bars', n > 2000, String(n));
 none('everything in them is in the catalogue', wrong.unknown);
 none('nothing sticks out of its place', wrong.outside);

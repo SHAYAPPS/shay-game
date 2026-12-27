@@ -1,8 +1,10 @@
 import type { Show } from '../../app/Show';
 import type { SongMap } from '../../audio/analysis/types';
+import { OWN_TINT } from '../../show/catalogue';
 import { ghosts, recommend } from '../../show/direct';
 import { Grid, History, type Clip } from '../../show/own';
 import type { ShowPlan } from '../../show/types';
+import { titleOf } from './words';
 
 /** What is still moving is put on stage no more often than this, in milliseconds. */
 const PACE = 100;
@@ -27,6 +29,8 @@ export class Book {
   hints = true;
   /** The person has decided how to start. */
   begun: boolean;
+  /** Colours that came with the song or its cover. */
+  private readonly songs = new Set<string>();
   private stagedAt = 0;
   private soon = 0;
 
@@ -53,6 +57,14 @@ export class Book {
   }
   get canRedo() {
     return this.steps.canRedo;
+  }
+  /** Colours that belong to this song: nobody has mixed them. */
+  ofSong(c: Clip): boolean {
+    return c.what === OWN_TINT && this.songs.has(String(c.c));
+  }
+  /** What a clip is called. */
+  name(c: Clip): string {
+    return this.ofSong(c) ? 'From this song' : titleOf(c);
   }
   /** The person has chosen the automatic show, although there is a plan. */
   get off(): boolean {
@@ -154,6 +166,8 @@ export class Book {
   private study() {
     this.auto = this.show.auto;
     this.recommended = this.auto ? recommend(this.map, this.auto) : [];
+    // Also those of earlier designs: what somebody has taken over from them is still not their own mix.
+    for (const c of this.recommended) if (c.what === OWN_TINT) this.songs.add(String(c.c));
     this.think();
   }
   private think() {

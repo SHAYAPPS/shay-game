@@ -341,9 +341,9 @@ export class Board {
         p.el.remove();
         p = undefined;
       }
-      if (p) p.show(c, book!.grid);
+      if (p) p.show(c, book!);
       else {
-        have.set(c.id, (p = new Piece(c, idea, book!.grid)));
+        have.set(c.id, (p = new Piece(c, idea, book!)));
         this.rows.find((r) => r.row === c.row)!.hollow.before(p.el);
       }
       p.place(this.pps, this.narrow(c.row), book!.grid);

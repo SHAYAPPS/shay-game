@@ -52,12 +52,14 @@
 .tag { position: sticky; left: 0; display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; height: 100%; padding: 0 8px 0 6px; overflow: hidden; white-space: nowrap; pointer-events: none; }
 .tag b { font: 800 min(19px, calc(var(--tall) * 0.86))/1 var(--display); overflow: hidden; padding-bottom: 1px; }
 .tag small { flex: none; font: 650 12px/1 var(--text); opacity: 0.75; }
-.tag small:empty { display: none; }
+/* How much of it there is matters only to somebody who is about to change it. */
+.piece:not(.sel) .tag small, .tag small:empty { display: none; }
 .tag .thumb { flex: none; height: 100%; aspect-ratio: 16 / 9; margin-left: -6px; overflow: hidden; clip-path: polygon(3px 0, 0 17%, 3px 34%, 0 52%, 3px 70%, 0 87%, 3px 100%, 100% 100%, 100% 0); }
 .sign { flex: none; height: min(17px, 84%); aspect-ratio: 1; }
 .piece[data-row="tint"] .tape { background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.055) 0 1px, transparent 1px 3px), linear-gradient(rgb(255 255 255 / 0.1), transparent 30%, rgb(0 0 0 / 0.16)), var(--paint); }
 .piece[data-row="tint"] .tag b { padding: 2px 6px 3px; border-radius: 2px; background: rgb(15 14 14 / 0.78); color: var(--ink); font-size: min(17px, calc(var(--tall) * 0.72)); }
 .piece.short .tag small { display: none; }
+.piece.nameless:not(.sel) .tag b { display: none; }
 .piece.slim .tag { padding: 0; justify-content: center; width: 100%; }
 .piece.slim .tag :is(b, small) { display: none; }
 .piece.slim .thumb { margin: 0; clip-path: none; }
@@ -220,14 +222,15 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .card b { margin-top: 3px; font-size: 18px; }
   .kind { width: 23px; }
   .kind span { font-size: 13px; }
+  .advice .signs { display: none; }
   .crew > div { padding: 7px 12px; }
   .crew b { font-size: 22px; }
   .crew p { font-size: 13.5px; line-height: 1.24; }
 }
 
 /* Low windows: the shelf stands beside the timeline, so that the rows stay high enough to grab things. */
-@media (max-height: 640px) and (min-aspect-ratio: 1/1) {
-  .plan { --over: 34px; --ruler: 25px; --side-w: 362px; grid-template: var(--over) minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "over shelf" "time shelf"; }
+@media (max-height: 700px) and (min-width: 880px), (max-height: 500px) and (min-aspect-ratio: 101/100) {
+  .plan { --over: 34px; --ruler: 25px; --side-w: clamp(300px, 30.2vw, 362px); grid-template: var(--over) minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "over shelf" "time shelf"; }
   .plan-over { margin-right: 14px; }
   .plan-shelf { grid-template: minmax(0, 1fr) / max-content minmax(0, 1fr); border: solid rgb(246 244 239 / 0.14); border-width: 1px 0 0 1px; }
   .plan-top { display: block; padding: 0; background: #1b1a19; }
@@ -244,8 +247,20 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .crew i { display: block; margin: 1px 0 0; }
 }
 
+@media (max-height: 700px) and (min-width: 880px) and (max-width: 1100px) {
+  .plan-tab .long { display: none; }
+  .plan-tab .brief { display: inline; }
+}
+/* Neither high nor wide: the song needs the room of the overview. */
+@media (min-height: 501px) and (max-height: 700px) and (min-width: 600px) and (max-width: 879px) {
+  .plan { --ruler: 27px; --cards: 76px; --shot: 90px; grid-template: minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "time" "shelf"; }
+  .plan-over { display: none; }
+  .crew > div { padding: 5px 12px; }
+  .crew p { margin-top: 1px; font-size: 13px; line-height: 1.2; }
+}
+
 /* Phones on their side: no overview, and the settings take the place of the shelf. */
-@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 500px) and (min-aspect-ratio: 101/100) {
   .plan { --ruler: 22px; --names: calc(max(8px, env(safe-area-inset-left)) + 46px); --side-w: clamp(212px, 31vw, 300px); grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "time shelf"; }
   .plan-over { display: none; }
   .plan-tabs { padding: 3px; }
@@ -279,8 +294,15 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .plan { --ruler: 24px; --cards: 80px; --shot: 92px; grid-template: 38px minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "bar" "time" "shelf"; }
   .plan-over { display: none; }
 }
+@media (max-width: 599px) and (max-aspect-ratio: 1/1) and (max-height: 600px) {
+  .plan { --ruler: 22px; --tabs: 34px; --cards: 67px; --shot: 78px; grid-template-rows: 35px minmax(0, 1fr) calc(var(--tabs) + var(--cards)); }
+  .plan-tab { min-height: 30px; font-size: 15px; }
+  .crew { width: 178px; }
+  .crew i { display: block; margin: 2px 0 0; }
+  .crew p { display: none; }
+}
 /* Both of them. */
-@media (max-height: 500px) and (min-aspect-ratio: 1/1), (max-width: 599px) and (max-aspect-ratio: 1/1) {
+@media (max-height: 500px) and (min-aspect-ratio: 101/100), (max-width: 599px) and (max-aspect-ratio: 1/1) {
   .plan-name { padding: 0 2px 1px max(8px, env(safe-area-inset-left)); font-size: 16px; }
   .plan .long { display: none; }
   .plan .brief { display: inline; }
@@ -299,7 +321,7 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .field { min-height: 40px; }
   .field.text, .field input[type="text"] { width: 100%; }
 }
-@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+@media (max-height: 500px) and (min-aspect-ratio: 101/100) {
   .plan-clip { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; padding: 2px max(8px, env(safe-area-inset-right)) 6px 6px; border: solid rgb(246 244 239 / 0.14); border-width: 1px 0 0 1px; }
   .plan-clip .who { flex: none; margin-left: -6px; }
   .plan-clip .who > div { flex-direction: column; gap: 1px; }

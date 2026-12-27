@@ -4,8 +4,9 @@ import { tintNamed } from '../../show/direct';
 import type { Clip, Grid } from '../../show/own';
 import { h, icon } from '../dom';
 import { picture } from '../studio/pics';
+import type { Book } from './book';
 import { tool } from './glyphs';
-import { hasPlaces, hasPower, PLACES, spanText, startOf, STARTS, titleOf } from './words';
+import { hasPlaces, hasPower, PLACES, spanText, startOf, STARTS } from './words';
 
 export interface Edits {
   /** Other settings for the selected clip. `done` is false while a slider or a word is still changing. */
@@ -56,7 +57,8 @@ export class Inspector {
   }
 
   /** Show these clips; none hides it. */
-  show(list: Clip[], grid: Grid) {
+  show(list: Clip[], book: Book) {
+    const { grid } = book;
     if (this.el.hidden === list.length > 0) this.el.hidden = !list.length;
     if (!list.length) {
       this.clip = null;
@@ -65,7 +67,7 @@ export class Inspector {
     }
     const one = list.length === 1 ? list[0] : null;
     const put = (node: Text, text: string) => node.data !== text && (node.data = text);
-    put(this.name, one ? titleOf(one) : `${list.length} pieces`);
+    put(this.name, one ? book.name(one) : `${list.length} pieces`);
     put(this.where, spanText(grid, { t: Math.min(...list.map((c) => c.t)), end: Math.max(...list.map((c) => c.end)) }));
     if (this.bSwap.hidden === !!one) this.bSwap.hidden = !one;
     const was = this.clip;

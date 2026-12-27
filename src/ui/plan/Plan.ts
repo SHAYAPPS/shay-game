@@ -18,7 +18,7 @@ import { hexes, Inspector } from './Inspector';
 import { Overview, painter } from './Overview';
 import { Shelf } from './Shelf';
 import { Tryout } from './tryout';
-import { barText, spanText, titleOf } from './words';
+import { barText, spanText } from './words';
 
 /** Settings that are not there any more must not be kept as empty places. */
 const clean = (c: Clip): Clip => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)) as unknown as Clip;
@@ -206,7 +206,7 @@ export class Plan implements Room {
     for (const id of this.picked) if (!book.clips.some((c) => c.id === id)) this.picked.delete(id);
     this.board.render(this.picked);
     if (!this.hands.busy && !this.carry.busy) this.board.sort();
-    this.clip.show(book.clips.filter((c) => this.picked.has(c.id)), book.grid);
+    this.clip.show(book.clips.filter((c) => this.picked.has(c.id)), book);
     document.body.classList.toggle('plan-chosen', this.picked.size > 0);
     this.over.set(book.map, this.frame.show.plan, book.clips);
     // The rest does not change while something is in the hand.
@@ -326,7 +326,7 @@ export class Plan implements Room {
     book.keep(next);
     this.board.stick(fresh.map((c) => c.id));
     this.visit(fresh[0]);
-    this.say(`${titleOf(idea)} is now part of your show.`);
+    this.say(`${book.name(idea)} is now part of your show.`);
   }
   private takeAll() {
     const { book } = this;
@@ -384,7 +384,7 @@ export class Plan implements Room {
     const next = at ? (this.board.piece(list[0].id)?.el.nextElementSibling as HTMLElement | null) : null;
     book.keep(without(book.kept, list.map((c) => c.id)));
     this.pick([]);
-    this.say(list.length === 1 ? `${titleOf(list[0])} deleted.` : `${list.length} pieces deleted.`);
+    this.say(list.length === 1 ? `${book.name(list[0])} deleted.` : `${list.length} pieces deleted.`);
     if (at) (next?.isConnected ? next : this.board.ruler).focus({ preventScroll: true });
   }
   /** Put copies in, the first of them at `t`. `from` is the song they were copied from. */
@@ -426,7 +426,7 @@ export class Plan implements Room {
   private copy() {
     const list = this.chosen;
     this.stash = { list, grid: this.book!.grid };
-    this.say(list.length === 1 ? `${titleOf(list[0])} copied.` : `${list.length} pieces copied.`);
+    this.say(list.length === 1 ? `${this.book!.name(list[0])} copied.` : `${list.length} pieces copied.`);
   }
   /** One step with the arrow keys. Neighbours get back what they gave when it goes back again. `held`: the key is held down. */
   private step(beats: number, held: boolean) {

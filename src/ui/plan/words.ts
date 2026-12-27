@@ -39,7 +39,7 @@ export const startOf = (c: Clip): number => {
 };
 
 /** What a clip is called on its piece of tape. */
-export const titleOf = (c: Pick<Clip, 'row' | 'what' | 'text'>) => (c.what === WORDS ? c.text?.trim() || 'Your own words' : c.what === OWN_TINT ? 'Own colours' : nameOf(c.row, c.what));
+export const titleOf = (c: Pick<Clip, 'row' | 'what' | 'text'>) => (c.what === WORDS ? c.text?.trim() || 'Your own words' : c.what === OWN_TINT ? 'Own mix' : nameOf(c.row, c.what));
 
 /** "Bar 33", or "Bar 33, beat 3" away from the start of a bar. */
 export function barText(grid: Grid, t: number): string {

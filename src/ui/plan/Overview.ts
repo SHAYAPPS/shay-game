@@ -78,6 +78,13 @@ export class Overview {
   get busy() {
     return this.grab !== null;
   }
+  /** Called off. Returns whether something was in the hand. */
+  cancel(): boolean {
+    const g = this.grab;
+    this.grab = null;
+    if (g?.off === null) this.go(null, true);
+    return g !== null;
+  }
 
   set(map: SongMap, plan: ShowPlan | null, clips: Clip[]) {
     if (map === this.map && plan === this.plan && clips === this.clips) return;

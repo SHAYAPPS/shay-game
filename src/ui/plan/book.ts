@@ -77,21 +77,24 @@ export class Book {
     if (clips === this.moving) return;
     this.moving = clips;
     this.think();
-    this.stage(this.clips);
+    if (clips) this.stage(clips);
+    else this.back();
     this.changed();
   }
   /** A finished change. With `same` it belongs to the step before. */
   keep(clips: Clip[], same = false) {
-    if (same) this.steps.undo();
-    const was = this.steps.now;
     const held = this.moving !== null;
     this.moving = null;
-    if (clips === was) {
-      if (same) return this.write();
-      if (held) this.stage(was);
+    if (clips === this.steps.now) {
+      // Nothing has changed after all.
+      if (held) this.back();
       return this.settle();
     }
-    this.steps.do(clips);
+    // Changed on another device while this was in the hand: theirs becomes a step to go back to.
+    const theirs = this.theirs();
+    if (theirs) this.steps.do(theirs);
+    else if (same) this.steps.undo();
+    if (clips !== this.steps.now) this.steps.do(clips);
     this.write(same);
   }
   /** Start with nothing. */
@@ -128,38 +131,57 @@ export class Book {
   light() {
     if (this.begun && !this.off) this.stage(this.clips, true);
   }
+  /** Something was in the hand and is not any more: the stage shows again what it showed before. */
+  private back() {
+    if (this.begun && !this.off) return this.stage(this.steps.now, true);
+    // Nothing is planned yet, or the automatic show was chosen.
+    clearTimeout(this.soon);
+    if (this.show.map === this.map) this.show.stage(null);
+  }
   private stage(clips: Clip[], now = false) {
     clearTimeout(this.soon);
+    this.soon = 0;
     const left = now ? 0 : PACE - (performance.now() - this.stagedAt);
     const go = () => {
+      // Meanwhile another song may be on stage. This plan is none of its business.
+      if (this.show.map !== this.map) return;
+      this.soon = 0;
       this.stagedAt = performance.now();
       this.show.stage(clips);
     };
     if (left <= 0) go();
     else this.soon = window.setTimeout(go, left);
   }
-  /** Nothing may come on stage any more: the room is being left. */
+  /** The room is being left: what is kept is on stage, and nothing comes after it. */
   close() {
-    clearTimeout(this.soon);
     this.moving = null;
+    if (this.soon) this.light();
+    clearTimeout(this.soon);
   }
 
-  /** The show has changed: perhaps there is a new design, or the plan was changed on another device. */
-  look() {
+  /** The plan as it is kept, if somebody else has changed it: another device, or the other room. */
+  private theirs(): Clip[] | null {
+    const now = this.show.shows.get(this.id)?.clips ?? [];
+    return now !== this.steps.now && (now.length || this.steps.now.length) ? now : null;
+  }
+  /** The show has changed. What is new: another design by the crew, or the plan itself? */
+  look(): 'design' | 'plan' | null {
     const { show } = this;
-    let news = false;
+    if (show.map !== this.map) return null;
+    let news: 'design' | 'plan' | null = null;
     if (show.auto !== this.auto) {
       this.study();
       // A new design puts itself on stage where nothing is planned yet.
       if (this.begun && !this.kept.length) this.light();
-      news = true;
+      news = 'design';
     }
-    const theirs = show.shows.get(this.id)?.clips ?? [];
-    if (!this.moving && theirs !== this.kept && (theirs.length || this.kept.length)) {
+    const theirs = this.moving ? null : this.theirs();
+    if (theirs) {
       this.steps.do(theirs);
       this.begun = true;
       this.think();
-      news = true;
+      this.light();
+      news = 'plan';
     }
     return news;
   }

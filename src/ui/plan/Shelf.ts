@@ -165,6 +165,8 @@ export class Shelf {
     this.cards.setAttribute('aria-labelledby', `plan-tab-${tab}`);
     this.buttons.get(tab)!.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
     this.part = '';
+    // The song may be in another part than the last time, and then other scenes come first.
+    this.full.delete('moments');
     this.fill();
   }
   private fill() {
@@ -245,8 +247,10 @@ export class Shelf {
   }
   private advise() {
     const { book } = this;
-    // Nothing may move away under a hand that is choosing.
-    if (!book || this.held || performance.now() - this.busy < 4000 || (this.tab !== 'part' && this.tab !== 'moments')) return;
+    if (!book || this.held || (this.tab !== 'part' && this.tab !== 'moments')) return;
+    // Nothing may move away under a hand that is choosing, or from under the keyboard.
+    const a = document.activeElement;
+    if (performance.now() - this.busy < 4000 || (a && this.cards.contains(a) && a.matches(':focus-visible'))) return;
     const s = book.grid.section(this.t);
     const key = `${s?.start} ${this.tab} ${this.tab === 'part' ? (book.recommended[0]?.what ?? '') + book.recommended.length : ''}`;
     if (key === this.part) return;

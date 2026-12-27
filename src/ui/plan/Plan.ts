@@ -48,7 +48,9 @@ export class Plan implements Room {
   /** The keyboard goes back to a piece without selecting it again. */
   private quiet = false;
   /** Steps with the arrow keys belong together until something else happens. */
-  private walk: { base: Clip[]; now: Clip[]; by: number } | null = null;
+  private walk: { base: Clip[]; now: Clip[]; ids: number[]; by: number } | null = null;
+  /** Another song is on its way to the stage; everything here still belongs to the last one. */
+  private adrift = false;
   /** Where a finger holds the song right now, and where it was before. */
   private scrub: number | null = null;
   private before = 0;
@@ -78,11 +80,11 @@ export class Plan implements Room {
       },
     });
     this.clip = new Inspector({
-      change: (what, done) => this.set(what, done),
+      change: (id, what, done) => this.set(id, what, done),
       replace: (item) => this.replace(item),
       duplicate: () => this.duplicate(),
       remove: () => this.remove(),
-      close: () => this.pick([]),
+      close: () => this.done(),
       try: (item) => {
         const c = this.one;
         if (item && c) this.tryout.one({ ...c, what: item.what, c: undefined }, item.row === 'fx' ? 160 : 45);
@@ -123,6 +125,10 @@ export class Plan implements Room {
     };
     narrow.addEventListener('change', settle);
     settle();
+    // What somebody is still typing counts before anything else is touched: a finger does not take the keyboard away by itself.
+    for (const el of [this.body, this.tools]) el.addEventListener('pointerdown', (e) => this.clip.el.contains(e.target as Node) || this.clip.finish(), true);
+    // The page may not come back: this has to be said before everything is written down.
+    window.addEventListener('visibilitychange', () => this.clip.settle(), true);
     // A click should not leave the keyboard stuck on a button: space plays the song.
     for (const el of [this.body, this.tools]) el.addEventListener('click', (e) => {
       const a = document.activeElement;
@@ -144,13 +150,14 @@ export class Plan implements Room {
     // Asking for these with :has() would make the browser look at the whole page again whenever a piece moves.
     document.body.classList.add('plan-open');
     this.measure();
+    this.letGo();
+    this.adrift = false;
     if (!this.book || this.book.id !== show.track!.id || this.book.map !== show.map) this.book = new Book(show, () => this.draw());
     const { book } = this;
     book.hints = this.hints;
     book.look();
     this.picked.clear();
     this.walk = null;
-    this.scrub = null;
     this.painted = null;
     this.shelf.tick(show.position);
     this.shelf.enter(book);
@@ -160,14 +167,17 @@ export class Plan implements Room {
     this.draw();
   }
   leave() {
+    this.clip.finish();
     this.letGo();
     this.pick([]);
     this.book?.close();
     document.body.classList.remove('plan-open', 'plan-chosen');
   }
   letGo() {
+    this.clip.settle();
     this.hands.cancel();
     this.carry.cancel();
+    this.over.cancel();
     this.tryout.clear();
     this.shelf.forget();
     this.scrub = null;
@@ -175,6 +185,11 @@ export class Plan implements Room {
   tick(dt: number) {
     const { show } = this.frame;
     if (!this.book) return;
+    if (show.map !== this.book.map) {
+      // The song has gone under the hand.
+      if (!this.adrift) this.letGo();
+      return void (this.adrift = true);
+    }
     const t = this.scrub ?? show.position;
     this.hands.tick(dt);
     this.carry.follow(dt);
@@ -185,8 +200,14 @@ export class Plan implements Room {
   render() {
     const { book } = this;
     const { show } = this.frame;
-    if (!book) return;
-    if (book.look() || this.note.hidden === book.off) this.draw();
+    if (!book || show.map !== book.map) return;
+    const news = book.look();
+    // Numbers mean something else in a plan from another device.
+    if (news === 'plan') {
+      this.picked.clear();
+      this.walk = null;
+    }
+    if (news || this.note.hidden === book.off) this.draw();
     if (this.painted !== show.plan) {
       this.painted = show.plan;
       this.board.tint = painter(show.plan);
@@ -222,8 +243,13 @@ export class Plan implements Room {
   }
   /** Tell what has happened to many things at once, for as long as it can be undone in one step. */
   private tell(text: string) {
-    const { gone } = this.frame.ui.toast(text, { label: 'Undo', run: () => this.back() });
-    this.said = { gone, about: this.book!.kept };
+    const book = this.book!;
+    const run = () => {
+      book.undo();
+      this.say('Undone.');
+    };
+    const { gone } = this.frame.ui.toast(text, { label: 'Undo', run });
+    this.said = { gone, about: book.kept };
   }
   private say(text: string) {
     this.live.textContent = this.live.textContent === text ? `${text}.` : text;
@@ -257,6 +283,8 @@ export class Plan implements Room {
   // ------------------------------------------------------------------ the song
   private seek(t: number | null, done: boolean) {
     const { show } = this.frame;
+    // The song that was meant has gone.
+    if (show.map !== this.book?.map) return void (this.scrub = null);
     const now = performance.now();
     if (this.scrub === null) this.before = show.position;
     const held = this.scrub !== null;
@@ -321,11 +349,13 @@ export class Plan implements Room {
     const { book } = this;
     if (!book) return;
     this.tryout.clear();
+    const keys = document.activeElement?.matches('.idea:focus-visible');
     const next = accept(book.kept, [idea]);
     const fresh = next.filter((c) => !book.kept.includes(c));
     book.keep(next);
     this.board.stick(fresh.map((c) => c.id));
     this.visit(fresh[0]);
+    if (keys) this.to(this.board.piece(fresh[0].id)!.el);
     this.say(`${book.name(idea)} is now part of your show.`);
   }
   private takeAll() {
@@ -351,14 +381,29 @@ export class Plan implements Room {
   }
   private pick(ids: number[]) {
     if (ids.length === this.picked.size && ids.every((id) => this.picked.has(id))) return;
+    this.clip.finish();
     this.picked = new Set(ids);
     this.walk = null;
     this.draw();
   }
-  private set(what: Partial<Clip>, done: boolean) {
+  /** Nothing is selected any more; the keyboard goes back to where the piece lies. */
+  private done() {
+    const back = this.clip.el.contains(document.activeElement) ? this.board.piece([...this.picked][0]) : null;
+    this.pick([]);
+    if (back) this.to(back.el);
+  }
+  /** Give the keyboard to a piece without selecting it. */
+  private to(el: HTMLElement) {
+    this.quiet = true;
+    el.focus({ preventScroll: true });
+    this.quiet = false;
+  }
+  private set(id: number, what: Partial<Clip>, done: boolean) {
     const { book } = this;
-    const id = [...this.picked][0];
-    if (!book || id === undefined) return;
+    const was = book?.kept.find((c) => c.id === id);
+    if (!book || !was) return;
+    // Nothing new after all: then there is no step to take back either.
+    if (done && Object.entries(what).every(([k, v]) => String(was[k as keyof Clip] ?? '') === String(v ?? ''))) return book.draft(null);
     const next = change(book.kept, id, what).map((c) => (c.id === id ? clean(c) : c));
     if (!done) return book.draft(next);
     book.keep(next);
@@ -366,12 +411,13 @@ export class Plan implements Room {
     if (c?.row === 'fx' && this.frame.show.phase !== 'playing') this.tryout.fire(c);
   }
   private replace(item: Item) {
+    this.clip.finish();
     const { book, one: c } = this;
     if (!book || !c) return;
     const to: Partial<Clip> = { what: item.what, c: undefined, text: undefined, every: undefined };
     // One bang is too short for something that goes on.
     if (c.row === 'fx' && !item.shot && c.end - c.t < book.grid.barLen * 0.9) to.end = fit(book.grid, without(book.kept, [c.id]), item, c.t);
-    this.set(to, true);
+    this.set(c.id, to, true);
     this.say(`${item.name} is there now.`);
     if (item.what === WORDS) this.clip.focus();
   }
@@ -379,13 +425,16 @@ export class Plan implements Room {
     const { book } = this;
     const list = this.chosen;
     if (!book || !list.length) return;
-    // The keyboard goes on to the neighbour.
-    const at = this.board.el.contains(document.activeElement);
-    const next = at ? (this.board.piece(list[0].id)?.el.nextElementSibling as HTMLElement | null) : null;
+    // Whoever works with the keyboard goes on at the neighbour.
+    const a = document.activeElement;
+    const keys = a?.matches(':focus-visible') && (this.board.el.contains(a) || this.clip.el.contains(a));
+    const row = book.kept.filter((c) => c.row === list[0].row).sort((p, q) => p.t - q.t);
+    const left = row.filter((c) => !this.picked.has(c.id));
+    const next = left.find((c) => c.t > list[0].t) ?? left.at(-1);
     book.keep(without(book.kept, list.map((c) => c.id)));
     this.pick([]);
     this.say(list.length === 1 ? `${book.name(list[0])} deleted.` : `${list.length} pieces deleted.`);
-    if (at) (next?.isConnected ? next : this.board.ruler).focus({ preventScroll: true });
+    if (keys) this.to((next && this.board.piece(next.id)?.el) ?? this.board.ruler);
   }
   /** Put copies in, the first of them at `t`. `from` is the song they were copied from. */
   private lay(list: Clip[], t: number, from: Grid) {
@@ -413,6 +462,7 @@ export class Plan implements Room {
     this.say(`Copied to ${barText(grid, first.t).toLowerCase()}.`);
   }
   private duplicate() {
+    this.clip.finish();
     const { book } = this;
     const list = this.chosen;
     if (!book || !list.length) return;
@@ -434,14 +484,21 @@ export class Plan implements Room {
     const list = this.chosen;
     if (!book || !list.length) return;
     const { grid } = book;
-    if (!this.walk || this.walk.now !== book.kept) this.walk = { base: book.kept, now: book.kept, by: 0 };
+    if (!this.walk || this.walk.now !== book.kept) this.walk = { base: book.kept, now: book.kept, ids: list.map((c) => c.id), by: 0 };
     const w = this.walk;
-    const ids = list.map((c) => c.id);
-    const grab = w.base.find((c) => c.id === ids[0])!;
-    const by = w.by + beats;
-    const next = by ? carryTo(grid, w.base, ids, grab, clamp(grid.time(grid.beat(grab.t) + by), 0, grid.map.duration - 0.1)) : w.base;
+    const { ids } = w;
+    const some = w.base.filter((c) => ids.includes(c.id));
+    const grab = some.find((c) => c.id === ids[0])!;
+    // Never further than the song goes: a step that leads nowhere must not have to be taken back.
+    const least = grid.beat(0) - Math.min(...some.map((c) => grid.beat(c.t)));
+    const most = Math.max(0, grid.beat(grid.map.duration) - Math.max(...some.map((c) => grid.beat(c.end))));
+    // The very start or end of the song may lie between two beats: from there it goes on to the next one that is a real step away.
+    const from = beats > 0 ? Math.floor(w.by + 0.25) : Math.ceil(w.by - 0.25);
+    const by = clamp(from + beats, least, most);
+    if (Math.abs(by - w.by) < 0.01) return this.say('It cannot go any further.');
+    const next = Math.abs(by) > 0.01 ? carryTo(grid, w.base, ids, grab, grid.time(grid.beat(grab.t) + by)) : w.base;
     book.keep(next, w.now !== w.base);
-    this.walk = { base: w.base, now: book.kept, by };
+    this.walk = { ...w, now: book.kept, by };
     const c = book.kept.find((q) => q.id === ids[0])!;
     this.board.reveal(c.t, c.end);
     if (!held) this.visit(c);
@@ -506,19 +563,15 @@ export class Plan implements Room {
   // ------------------------------------------------------------------ keys
   key(e: KeyboardEvent, down: boolean): boolean {
     const { book } = this;
-    if (!down || !book) return false;
+    if (!down || !book || this.frame.show.map !== book.map) return false;
     const t = e.target as HTMLElement;
     if (e.key === 'Escape') {
-      if (this.carry.cancel() || this.hands.cancel()) return true;
+      if (this.carry.cancel() || this.hands.cancel() || this.over.cancel()) return true;
       if (!this.picked.size) return false;
-      const back = this.clip.el.contains(t) ? this.board.piece([...this.picked][0])?.el : null;
-      this.pick([]);
-      this.quiet = true;
-      back?.focus({ preventScroll: true });
-      this.quiet = false;
+      this.done();
       return true;
     }
-    if (this.carry.busy || this.hands.busy) return e.code === 'Space';
+    if (this.carry.busy || this.hands.busy || this.over.busy) return e.code === 'Space';
     // Letters by what is printed on the key, or by where it is when the keyboard writes another script.
     const letter = /^[a-z]$/i.test(e.key) ? e.key.toLowerCase() : e.code.replace('Key', '').toLowerCase();
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {

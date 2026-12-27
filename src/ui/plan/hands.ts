@@ -27,7 +27,7 @@ const SLIP = { mouse: 4, pen: 5, touch: 9 } as Record<string, number>;
 const HOLD = 360;
 
 type Act =
-  | { is: 'press'; on: 'piece' | 'idea' | 'empty'; id: number; more: boolean; late: number }
+  | { is: 'press'; on: 'piece' | 'grip' | 'idea' | 'empty'; id: number; edge: 't' | 'end'; more: boolean; late: number }
   | { is: 'pan'; last: number; v: number; at: number }
   | { is: 'pinch'; t: number; gap: number; pps: number }
   | { is: 'scrub'; name: number | null }
@@ -46,7 +46,10 @@ export function carryTo(grid: Grid, clips: Clip[], ids: number[], grab: Clip, t:
   const D = grid.map.duration;
   const some = clips.filter((c) => ids.includes(c.id));
   const first = Math.min(...some.map((c) => grid.beat(c.t)));
-  const by = Math.max(grid.beat(t) - grid.beat(grab.t), grid.beat(0) - first);
+  const last = Math.max(...some.map((c) => grid.beat(c.end)));
+  let by = Math.max(grid.beat(t) - grid.beat(grab.t), grid.beat(0) - first);
+  // At the end of the song a single one may be cut short. Several would pile up there, so they stop together.
+  if (some.length > 1) by = Math.min(by, grid.beat(D) - last);
   let out = without(clips, ids);
   // The highest number first: what is cut off a neighbour gets a number above all that are still to come.
   for (const c of some.sort((a, b) => b.id - a.id)) {
@@ -137,22 +140,23 @@ export class Hands {
       if (this.act.name === null) this.scrub(false);
       return;
     }
-    const grip = at.closest('.grip');
-    if (grip && el) {
-      const c = book.kept.find((q) => q.id === id);
-      if (!c) return;
-      const edge = grip.classList.contains('a') ? 't' : 'end';
-      if (!this.ask.picked().has(id)) this.ask.pick([id], 'only');
-      // A short bang is drawn wider than it is: what counts is the edge that can be seen.
-      const drawn = edge === 't' ? c.t : Math.max(c.end, c.t + this.board.piece(id)!.w / this.board.pps);
-      this.act = { is: 'stretch', grab: c, edge, off: this.board.timeAt(e.clientX) - drawn, at: c[edge] };
-      this.board.held = new Set([id]);
-      document.body.classList.add('plan-pulling');
-      return;
-    }
-    const on = !el ? 'empty' : el.classList.contains('idea') ? 'idea' : 'piece';
+    // With Shift an end is as good as the middle: somebody is selecting.
+    const more = e.shiftKey || e.ctrlKey || e.metaKey;
+    const grip = more ? null : at.closest('.grip');
+    const on = !el ? 'empty' : el.classList.contains('idea') ? 'idea' : grip ? 'grip' : 'piece';
     const late = e.pointerType === 'mouse' || on !== 'piece' ? 0 : window.setTimeout(() => this.lifted(id), HOLD);
-    this.act = { is: 'press', on, id, more: e.shiftKey || e.ctrlKey || e.metaKey, late };
+    this.act = { is: 'press', on, id, edge: grip?.classList.contains('a') ? 't' : 'end', more, late };
+  }
+  /** One end of a clip is being pulled. */
+  private pull(id: number, edge: 't' | 'end', x0: number) {
+    const c = this.book()?.kept.find((q) => q.id === id);
+    if (!c) return void (this.act = null);
+    if (!this.ask.picked().has(id)) this.ask.pick([id], 'only');
+    // A short bang is drawn wider than it is: what counts is the edge that can be seen.
+    const drawn = edge === 't' ? c.t : Math.max(c.end, c.t + this.board.piece(id)!.w / this.board.pps);
+    this.act = { is: 'stretch', grab: c, edge, off: this.board.timeAt(x0) - drawn, at: c[edge] };
+    this.board.held = new Set([id]);
+    document.body.classList.add('plan-pulling');
   }
   /** A finger has rested on a clip: now it comes along. */
   private lifted(id: number) {
@@ -185,7 +189,8 @@ export class Hands {
       if (Math.hypot(p.x - p.x0, p.y - p.y0) < (SLIP[p.type] ?? 6)) return;
       clearTimeout(act.late);
       const mine = act.on === 'piece' && (p.type === 'mouse' || this.ask.picked().has(act.id));
-      if (mine) this.grab(act.id, p.x0);
+      if (act.on === 'grip') this.pull(act.id, act.edge, p.x0);
+      else if (mine) this.grab(act.id, p.x0);
       else if (p.type === 'mouse') this.act = { is: 'band', from: this.board.timeAt(p.x0), had: act.more ? [...this.ask.picked()] : [] };
       else this.act = { is: 'pan', last: p.x, v: 0, at: performance.now() };
       return;
@@ -232,7 +237,7 @@ export class Hands {
         if (act.on === 'idea') {
           const c = this.board.idea(act.id);
           if (c) this.ask.take(c);
-        } else if (act.on === 'piece') {
+        } else if (act.on === 'piece' || act.on === 'grip') {
           const c = book.kept.find((q) => q.id === act.id);
           if (!c) break;
           this.ask.pick([act.id], act.more ? 'toggle' : 'only');

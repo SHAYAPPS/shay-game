@@ -9,8 +9,8 @@ import { tool } from './glyphs';
 import { hasPlaces, hasPower, PLACES, spanText, startOf, STARTS } from './words';
 
 export interface Edits {
-  /** Other settings for the selected clip. `done` is false while a slider or a word is still changing. */
-  change(what: Partial<Clip>, done: boolean): void;
+  /** Other settings for the clip with this number. `done` is false while a slider or a word is still changing. */
+  change(id: number, what: Partial<Clip>, done: boolean): void;
   /** Something else in its place. */
   replace(item: Item): void;
   duplicate(): void;
@@ -37,6 +37,8 @@ export class Inspector {
   private readonly bSwap: HTMLButtonElement;
   private clip: Clip | null = null;
   private sort = '';
+  /** A field is still being changed: this keeps what it says. Not every browser tells when somebody has finished. */
+  private open: (() => void) | null = null;
   /** Brings the fields up to date when the clip has changed somewhere else. */
   private fresh: ((c: Clip) => void)[] = [];
 
@@ -88,17 +90,33 @@ export class Inspector {
     if (select && el instanceof HTMLInputElement) el.select();
   }
 
+  /** What is still being typed or pulled counts from now on. */
+  settle() {
+    this.open?.();
+  }
+  /** The same, and the keyboard goes away. */
+  finish() {
+    const a = document.activeElement;
+    if (a instanceof HTMLInputElement && this.el.contains(a)) a.blur();
+    this.settle();
+  }
+
   private repeats(c: Clip, grid: Grid) {
     const shot = c.row === 'fx' ? itemOf('fx', c.what)?.shot : undefined;
     return !!shot && c.end - c.t >= Math.max(shot.seconds, grid.beatLen) * 1.25;
   }
   private make(c: Clip, grid: Grid): HTMLElement[] {
     const out: HTMLElement[] = [];
-    const { edit } = this;
+    // Every field belongs to the clip it was made for, whatever may be selected by the time it speaks.
+    const change = (what: Partial<Clip>, done: boolean) => {
+      this.open = done ? null : () => change(what, true);
+      this.edit.change(c.id, what, done);
+    };
     if (c.what === WORDS) {
       const input = h('input', { type: 'text', id: 'plan-words', maxlength: '60', dir: 'auto', autocomplete: 'off', placeholder: 'What should the screens say?', 'aria-label': 'What the screens say' });
-      input.addEventListener('input', () => edit.change({ text: input.value }, false));
-      input.addEventListener('change', () => edit.change({ text: input.value.trim() }, true));
+      input.addEventListener('input', () => change({ text: input.value }, false));
+      // Typed and taken back again is no change for the browser, but it has been shown.
+      for (const e of ['change', 'blur']) input.addEventListener(e, () => change({ text: input.value.trim() }, true));
       this.fresh.push((q) => document.activeElement !== input && (input.value = q.text ?? ''));
       out.push(h('div', { class: 'field text' }, input));
     }
@@ -107,18 +125,18 @@ export class Inspector {
       const all = names.map((n) => h('input', { type: 'color', 'aria-label': `${n} colour`, title: `${n} colour` }));
       const now = () => all.map((i) => i.value) as [string, string, string];
       for (const i of all) {
-        i.addEventListener('input', () => edit.change({ what: OWN_TINT, c: now() }, false));
-        i.addEventListener('change', () => edit.change({ what: OWN_TINT, c: now() }, true));
+        i.addEventListener('input', () => change({ what: OWN_TINT, c: now() }, false));
+        i.addEventListener('change', () => change({ what: OWN_TINT, c: now() }, true));
       }
       this.fresh.push((q) => hexes(q.what, q.c).forEach((v, i) => all[i].value !== v && (all[i].value = v)));
       out.push(h('div', { class: 'field mix', role: 'group', 'aria-label': 'Mix your own' }, h('span', null, 'Mix your own'), all));
     }
     if (hasPlaces(c)) {
-      const pick = h('select', { 'aria-label': 'Where it comes from', onchange: () => edit.change({ pat: pick.value as Clip['pat'] }, true) }, PLACES.map(([p, name]) => h('option', { value: p }, name)));
+      const pick = h('select', { 'aria-label': 'Where it comes from', onchange: () => change({ pat: pick.value as Clip['pat'] }, true) }, PLACES.map(([p, name]) => h('option', { value: p }, name)));
       this.fresh.push((q) => (pick.value = q.pat ?? 'all'));
       out.push(h('label', { class: 'field' }, h('span', null, 'Where'), pick));
     }
-    if (this.repeats(c, grid)) out.push(this.choice('Repeats', [['beat', 'Every beat'], ['bar', 'Every bar']], (q) => q.every ?? itemOf(q.row, q.what)!.shot!.every, (v) => edit.change({ every: v as Clip['every'] }, true)));
+    if (this.repeats(c, grid)) out.push(this.choice('Repeats', [['beat', 'Every beat'], ['bar', 'Every bar']], (q) => q.every ?? itemOf(q.row, q.what)!.shot!.every, (v) => change({ every: v as Clip['every'] }, true)));
     if (hasPower(c)) {
       const range = h('input', { type: 'range', min: '0.2', max: '1', step: '0.05', 'aria-label': c.row === 'look' ? 'How much of it' : 'How strong' });
       const said = h('output', null);
@@ -128,8 +146,8 @@ export class Inspector {
         range.style.setProperty('--v', `${((v - 0.2) / 0.8) * 100}%`);
         range.setAttribute('aria-valuetext', said.textContent);
       };
-      range.addEventListener('input', () => (paint(), edit.change({ power: Number(range.value) }, false)));
-      range.addEventListener('change', () => edit.change({ power: Number(range.value) }, true));
+      range.addEventListener('input', () => (paint(), change({ power: Number(range.value) }, false)));
+      range.addEventListener('change', () => change({ power: Number(range.value) }, true));
       this.fresh.push((q) => {
         const v = String(q.power ?? 1);
         if (said.textContent && range.value === v) return;
@@ -138,7 +156,7 @@ export class Inspector {
       });
       out.push(h('label', { class: 'field' }, h('span', null, c.row === 'look' ? 'How much' : 'How strong'), range, said));
     }
-    if (c.row === 'look') out.push(this.choice('Starts', STARTS.map(([v, name]) => [String(v), name]), (q) => String(startOf(q)), (v) => edit.change({ fade: Number(v) }, true)));
+    if (c.row === 'look') out.push(this.choice('Starts', STARTS.map(([v, name]) => [String(v), name]), (q) => String(startOf(q)), (v) => change({ fade: Number(v) }, true)));
     return out;
   }
   private choice(name: string, list: [string, string][], now: (c: Clip) => string, run: (v: string) => void) {

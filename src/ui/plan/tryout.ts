@@ -24,8 +24,8 @@ export class Tryout {
     this.at(wait, () => {
       const { hand } = this.show;
       if (c.row === 'fx') {
-        // On a dark stage fire has some light to play in.
-        this.light();
+        // Fire shines by itself, and best in the dark. Paper and fog need some light to be seen in.
+        if (['confetti', 'streamer', 'co2'].includes(c.what)) this.light('Cross light');
         return this.fire(c);
       }
       trial(hand, c.row, c.what, c);
@@ -71,8 +71,9 @@ export class Tryout {
     if (ms <= 0) run();
     else this.later.push(window.setTimeout(run, ms));
   }
-  private light() {
-    if (!onAt(this.clips(), 'look', this.show.position)) this.show.hand.put(itemOf('look', 'Anthem')!);
+  /** Lamps for something that cannot be seen without them, where none are planned. */
+  private light(look = 'Anthem') {
+    if (!onAt(this.clips(), 'look', this.show.position)) this.show.hand.put(itemOf('look', look)!);
   }
   fire(c: Part) {
     this.show.fire(c.what as FxKind, c.pat === 'alt' ? 'odd' : (c.pat ?? 'all'), c.power ?? 1);

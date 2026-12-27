@@ -8,6 +8,8 @@ export interface Desk {
   bring(files: Incoming[], into: Playlist | null): void;
   live(kind: 'mic' | 'tab'): void;
   toast(text: string, action?: { label: string; run: () => void }): void;
+  /** Make a show of one's own for this song. */
+  plan(t: Track): void;
 }
 
 const NEW = '+new';
@@ -127,6 +129,7 @@ export class SetList {
     const others = lib.lists.filter((q) => !q.fixed && q !== l);
     const items: (Item | null)[] = [
       { label: 'Play', run: () => void this.show.play(t.id, l.id) },
+      ...(import.meta.env.DEV ? [{ label: 'Plan the lights', note: this.show.shows.get(t.id) ? 'Go on with your own show' : 'Make your own show for this song', run: () => this.desk.plan(t) }] : []),
       { label: 'New take', note: 'Design a different show for this song', run: () => (void this.show.restage(t), this.desk.toast(`New show for “${t.title}”`)) },
       null,
       ...others.slice(0, 8).map((q) => ({ label: `Add to ${q.name}`, run: () => this.desk.toast(lib.addTo(q, [t.id]) ? `Added to ${q.name}` : `Already in ${q.name}`) })),

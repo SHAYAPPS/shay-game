@@ -6,14 +6,18 @@ import { ending, segue, type Segue } from '../audio/mix';
 import { read } from '../audio/sheet';
 import type { SongMap } from '../audio/analysis/types';
 import { Director, type CamMode } from '../camera/Director';
-import { clamp, Rng } from '../core/math';
+import { clamp, fract, Rng } from '../core/math';
 import { FIRST_LIST, Library, type Playlist, type Track } from '../library/library';
+import { Shows } from '../library/shows';
 import { designShow } from '../show/designer';
+import { direct } from '../show/direct';
+import { Hand } from '../show/hand';
 import { LiveShow } from '../show/live';
+import type { Clip } from '../show/own';
 import { PALETTES } from '../show/palettes';
 import type { Overrides, Touch } from '../show/runner';
 import { quietSignals, SongReader, type Signals } from '../show/signals';
-import type { FxKind, ShowNotes, ShowPlan } from '../show/types';
+import type { FxEvent, FxKind, ShowNotes, ShowPlan } from '../show/types';
 import type { Site } from '../venue/site';
 import { World } from '../World';
 import { Audience } from './audience';
@@ -34,6 +38,8 @@ export interface Ready {
   /** Wishes for the show that came with the song. */
   notes: ShowNotes | null;
   art: THREE.Texture | null;
+  /** The show somebody has planned for it, ready for the stage, and the clips it was made from. */
+  own?: { clips: Clip[]; plan: ShowPlan };
 }
 /** Somebody plays this song by hand, instead of the show running by itself. */
 export interface Solo {
@@ -99,14 +105,23 @@ export class Show {
   readonly library = new Library();
   readonly quality: Quality;
   readonly audience: Audience;
-  readonly over: Overrides = { strobe: false, blind: false, black: false, white: false, laser: false, palette: null, safe: false, play: null };
+  /** Lights put on by hand. Lies on top of the plan while `handsOn` is set. */
+  readonly hand = new Hand();
+  readonly over: Overrides = { strobe: false, blind: false, black: false, white: false, laser: false, palette: null, safe: false, play: null, hand: null };
+  /** Shows the person has planned. */
+  readonly shows = new Shows(this.library.store);
   settings: Settings = { ...DEFAULTS };
 
   phase: Phase = 'idle';
   source: Source = 'songs';
   track: Track | null = null;
   map: SongMap | null = null;
+  /** What the stage is following: the automatic show, or the person's own. */
   plan: ShowPlan | null = null;
+  /** The automatic show for this song, whichever is running. */
+  auto: ShowPlan | null = null;
+  /** The lights stay on while the music is paused, for somebody who is working on them. */
+  rehearse = false;
   learning: Learning | null = null;
   /** The list the current song is playing from. */
   listId = FIRST_LIST;
@@ -156,6 +171,10 @@ export class Show {
   /** The last song of the list has just been played. */
   ended = false;
   private asked = false;
+  /** Stay with this song: at its end it goes back to its beginning and waits. */
+  private staying = false;
+  /** Beats that have gone by in silence while the lights were rehearsed. */
+  private mimed = 0;
   private readonly still = quietSignals();
 
   constructor(canvas: HTMLCanvasElement) {
@@ -171,6 +190,11 @@ export class Show {
 
   async open() {
     await this.library.open();
+    await this.shows.open();
+    this.shows.onChange = (id, elsewhere) => {
+      if (elsewhere && id === this.track?.id) this.refit();
+      this.onChange();
+    };
     const kept = await this.library.store.get<Partial<Settings>>('prefs', 'settings');
     if (kept) this.settings = { ...DEFAULTS, ...kept };
     if (!this.library.list(this.settings.list)) this.settings.list = FIRST_LIST;
@@ -412,16 +436,25 @@ export class Show {
   // ------------------------------------------------------------------ transport
   /** Put a song on stage. */
   async play(id: string, listId = this.listId) {
+    const t = this.line_(id, listId);
+    if (t) await this.begin(t, 0.35);
+  }
+  /** Put a song on stage without starting it: the lights are ready, the music waits. */
+  async stand(id: string, listId = this.listId) {
+    const t = this.line_(id, listId);
+    if (t) await this.begin(t, 0.35, 0, true);
+  }
+  private line_(id: string, listId: string): Track | null {
     const t = this.library.tracks.get(id);
-    if (!t) return;
+    if (!t) return null;
     this.listId = listId;
     this.set('list', listId);
     this.line(id);
     this.fails = 0;
-    await this.begin(t, 0.35);
+    return t;
   }
 
-  private async begin(t: Track, fade: number, gap = 0) {
+  private async begin(t: Track, fade: number, gap = 0, still = false) {
     const turn = ++this.turn;
     await this.engine.wake();
     this.hush();
@@ -447,7 +480,7 @@ export class Show {
       r = await this.prepare(t);
       if (turn !== this.turn) return;
       screens.setSong(t.title, t.artist, r.art);
-      await Promise.race([screens.prepare(renderer, r.plan), wait(1200)]);
+      await Promise.race([screens.prepare(renderer, this.planOf(r)), wait(1200)]);
     } catch (e) {
       if (turn !== this.turn) return;
       this.learning = null;
@@ -457,7 +490,63 @@ export class Show {
     const left = gap * 1000 - (performance.now() - from);
     if (left > 0) await wait(left);
     if (turn !== this.turn) return;
-    this.go(r, turn, 0);
+    this.go(r, turn, 0, 0, still);
+  }
+
+  // ------------------------------------------------------------------ somebody's own show
+  /** The plan a song gets on stage: somebody's own, if there is one and it is switched on. */
+  private planOf(r: Ready): ShowPlan | null {
+    const own = r.map && r.plan ? this.shows.get(r.track.id) : null;
+    if (!own?.on) return r.plan;
+    if (r.own?.clips !== own.clips) r.own = { clips: own.clips, plan: direct(r.map!, own.clips, r.plan!, r.own?.plan) };
+    return r.own.plan;
+  }
+  /** Is the person's own show running for this song, or will it when the song starts? */
+  ownOn(t: Track | null = this.track) {
+    return !!t && !!this.shows.get(t.id)?.on;
+  }
+  /**
+   * Put these clips on stage from now on, in the middle of the song, without keeping them: for somebody who is moving
+   * things about. `null` goes back to what the song has.
+   */
+  stage(clips: Clip[] | null) {
+    if (!this.map || !this.auto || this.solo) return;
+    if (!clips) return this.refit();
+    this.swap(direct(this.map, clips, this.auto, this.plan));
+  }
+  /** The plan that belongs to this song has changed. */
+  private refit() {
+    const { track, map, auto } = this;
+    if (!track || !map || !auto || this.solo) return;
+    const own = this.shows.get(track.id);
+    this.swap(own?.on ? direct(map, own.clips, auto, this.plan) : auto);
+  }
+  private swap(p: ShowPlan) {
+    this.plan = p;
+    const { runner, fx, screens, renderer } = this.world;
+    void screens.prepare(renderer, p);
+    runner.setPlan(p, this.map!.downbeat);
+    fx.setPlan(p);
+    this.director.swapPlan(p);
+    this.onChange();
+  }
+  /** Use the person's own show for this song, or the automatic one. */
+  useOwn(on: boolean, t: Track | null = this.track) {
+    if (!t) return;
+    this.shows.turn(t.id, on);
+    if (t.id === this.track?.id) this.refit();
+  }
+  /** Stay with the song on stage, or let the evening go on after it. */
+  stay(yes: boolean) {
+    this.staying = yes;
+    if (yes) this.forget();
+  }
+  /** Take the lights in hand. With `alone`, nothing comes on but what is put on. */
+  handsOn(yes: boolean, alone = false) {
+    this.hand.reset();
+    this.hand.setAlone(yes && alone);
+    this.over.hand = yes ? this.hand : null;
+    this.world.fx.auto = !(yes && alone);
   }
 
   // ------------------------------------------------------------------ playing by hand
@@ -511,13 +600,16 @@ export class Show {
     return deck;
   }
   /** Start a song. */
-  private go(r: Ready, turn: number, rise: number, wait = 0) {
+  private go(r: Ready, turn: number, rise: number, wait = 0, still = false) {
     const deck = this.load(r);
     this.show(r, deck, this.solo);
-    deck.play(0, rise, this.engine.soon(wait));
-    this.phase = 'playing';
-    if (!this.started) this.audience.cheer(0.7);
-    this.started = true;
+    if (still) this.phase = 'paused';
+    else {
+      deck.play(0, rise, this.engine.soon(wait));
+      this.phase = 'playing';
+      if (!this.started) this.audience.cheer(0.7);
+      this.started = true;
+    }
     this.settle(turn);
   }
   /** Lights up: hand the plan to everyone. */
@@ -528,7 +620,8 @@ export class Show {
     this.learning = null;
     this.track = r.track;
     this.map = r.map;
-    this.plan = r.plan;
+    this.auto = r.plan;
+    this.plan = solo ? r.plan : this.planOf(r);
     this.source = 'songs';
     screens.setSong(r.track.title, r.track.artist, r.art);
     this.deck = deck;
@@ -537,9 +630,9 @@ export class Show {
     if (r.map) {
       this.reader = new SongReader(r.map);
       this.ear = this.busk = null;
-      runner.setPlan(r.plan, r.map.downbeat);
-      fx.setPlan(r.plan);
-      this.director.setPlan(r.plan);
+      runner.setPlan(this.plan, r.map.downbeat);
+      fx.setPlan(this.plan);
+      this.director.setPlan(this.plan);
     } else {
       this.reader = null;
       this.listen(r.track.seed);
@@ -608,6 +701,15 @@ export class Show {
   /** The song has finished. */
   private over_() {
     this.forget();
+    if (this.staying && this.deck && !this.solo) {
+      this.deck.pause();
+      this.deck.seek(0);
+      this.clock = 0;
+      this.phase = 'paused';
+      this.media();
+      this.onChange();
+      return;
+    }
     this.deck?.release(0);
     this.deck = null;
     this.reader = null;
@@ -722,14 +824,10 @@ export class Show {
     if (t.id === this.track?.id && this.map) {
       const old = await this.ready.get(t.id)?.catch(() => null);
       if (!this.map) return;
-      this.plan = designShow(this.map, { seed: t.seed, art: t.colours ?? null, notes: old?.notes });
-      const { runner, fx, screens, renderer } = this.world;
-      if (old) old.plan = this.plan;
-      void screens.prepare(renderer, this.plan);
-      runner.setPlan(this.plan, this.map.downbeat);
-      fx.setPlan(this.plan);
+      this.auto = designShow(this.map, { seed: t.seed, art: t.colours ?? null, notes: old?.notes });
+      if (old) old.plan = this.auto;
+      this.refit();
       this.director.setPlan(this.plan);
-      this.onChange();
     } else this.ready.delete(t.id);
   }
 
@@ -796,16 +894,11 @@ export class Show {
   }
 
   // ------------------------------------------------------------------ hands on
-  fire(kind: FxKind) {
+  fire(kind: FxKind, pat: FxEvent['pat'] = 'all', power = 1) {
     const fx = this.world.fx;
     const spb = this.sig.spb;
-    switch (kind) {
-      case 'spark': return fx.trigger(kind, 'all', 1, Math.max(1.6, spb * 6));
-      case 'co2': return fx.trigger(kind, 'all', 1, 1);
-      case 'confetti': return fx.trigger(kind, 'all', 1, 3);
-      case 'flame': return fx.trigger(kind, 'all', 1, 0.6);
-      default: return fx.trigger(kind, 'all', 1, 0.3);
-    }
+    const dur: Partial<Record<FxKind, number>> = { spark: Math.max(1.6, spb * 6), waterfall: Math.max(4, spb * 12), co2: 1, confetti: 3, flame: 0.6 };
+    fx.trigger(kind, pat, power, dur[kind] ?? 0.3, spb / 4);
   }
 
   // ------------------------------------------------------------------ every frame
@@ -848,6 +941,10 @@ export class Show {
       sig = this.reader.read(Math.max(0, this.clock + this.settings.timing / 1000), deck.playing && this.lead <= 0);
       if (deck.playing) this.mix(deck);
     }
+    const mime = this.rehearse && !sig.playing && !this.solo && deck !== null && this.reader !== null;
+    if (mime) this.mime(sig, dt);
+    else this.mimed = 0;
+    w.fx.waiting = mime;
     this.sig = sig;
     this.heardAt = performance.now();
     if (this.solo && this.reader) {
@@ -861,7 +958,25 @@ export class Show {
     w.draw(dt);
     const p = w.cam.position;
     e.place(p.x, p.y, p.z, this.settings.follow && (d.mode === 'free' || d.mode === 'sky'));
-    this.audience.update(dt, sig, w.runner, this.phase === 'between' || this.phase === 'loading', ahead);
+    this.audience.update(dt, mime ? this.still : sig, w.runner, this.phase === 'between' || this.phase === 'loading', ahead);
+  }
+  /** The music is paused, but the lights go on as if this moment of the song lasted. */
+  private mime(sig: Signals, dt: number) {
+    this.mimed += dt / sig.spb;
+    const b = sig.beat + this.mimed;
+    const x = fract(b);
+    const e = Math.max(0.35, sig.energy);
+    const hit = (at: number, tau: number) => Math.exp((-at * sig.spb) / tau);
+    sig.playing = true;
+    sig.beat = b;
+    sig.kick = hit(x, 0.13) * (0.45 + 0.55 * e);
+    sig.snare = Math.floor(b) & 1 ? hit(x, 0.12) * (0.3 + 0.7 * e) : 0;
+    sig.hat = hit(fract(b * 2) / 2, 0.06) * 0.6;
+    sig.low = Math.max(sig.low, 0.3 + 0.45 * sig.kick);
+    sig.mid = Math.max(sig.mid, 0.4);
+    sig.high = Math.max(sig.high, 0.35);
+    sig.energy = e;
+    for (let k = 0; k < 16; k++) sig.spec[k] = Math.max(sig.spec[k], Math.min(1, (0.62 - k * 0.026 + 0.2 * Math.sin(k * 2.1 + b * 3)) * (0.5 + 0.5 * e)));
   }
 
   /** The place in a recording that people hear now. Below its beginning while it has not begun. */
@@ -913,7 +1028,7 @@ export class Show {
       return;
     }
     const gap = this.settings.gap;
-    if (gap === 'cheer' || !this.end) {
+    if (gap === 'cheer' || !this.end || this.staying) {
       // Skip the silence that many recordings end with.
       if (this.end && this.clock > this.end + 1.5 && this.end < deck.duration - 2) this.over_();
       return;

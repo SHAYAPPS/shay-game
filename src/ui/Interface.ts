@@ -13,6 +13,7 @@ import { clockText, h, icon, plural, setIcon } from './dom';
 import { openMenu, showKeys } from './menu';
 import { SetList } from './setlist';
 import { SettingsPanel } from './settings';
+import type { RoomName } from './studio/room';
 import { parts, SECTION, Timeline, type Part } from './timeline';
 import { freeShow } from './venues';
 
@@ -20,7 +21,7 @@ type PanelName = 'songs' | 'desk' | 'settings';
 
 const STEPS = ['Listening', 'Finding the beat', 'Counting bars', 'Mapping sections', 'Marking the big moments', 'Designing the show'];
 const MOMENT: Record<Moment, string> = { quiet: 'Waiting for music', calm: 'Calm', groove: 'In the groove', build: 'Building up', peak: 'Full power' };
-const CAMS: [CamMode, string, string][] = [
+export const CAMS: [CamMode, string, string][] = [
   ['auto', 'Director', 'Cuts between cameras on the beat'],
   ['foh', 'Mixing desk', 'Straight in front'],
   ['crowd', 'In the crowd', 'Hands in the air'],
@@ -65,7 +66,9 @@ export class Interface {
   private readonly wCam = this.word('Camera', 'word-camera', null, () => this.cameras());
   private readonly wDesk = this.word('Desk', 'word-desk', 'desk', () => this.toggle('desk'));
   private readonly wSet = this.word('Settings', 'word-settings', 'settings', () => this.toggle('settings'));
-  private readonly wPlay = this.word('Play it yourself', 'word-play', null, () => this.hands());
+  private readonly wPlan = this.word('Plan', 'word-plan', null, () => this.onStudio('plan', null));
+  private readonly wHand = this.word('By hand', 'word-hand', null, () => this.onStudio('hand', null));
+  private readonly wPlay = this.word('Game', 'word-play', null, () => this.hands());
   private readonly dock: HTMLElement;
   private readonly toasts = h('div', { class: 'toasts', role: 'status' });
   private readonly target = h('div', { class: 'catch', hidden: true }, h('div', null, h('b', null, 'Drop it here'), h('p', null, 'Songs, whole folders or M3U playlists. Each folder becomes a playlist.')));
@@ -86,10 +89,14 @@ export class Interface {
 
   /** Off to the tour, or one song played by hand. */
   onTour: (song: Track | null) => void = () => {};
+  /** Off to a show of one's own, for the song on stage or another one. */
+  onStudio: (room: RoomName, song: Track | null) => void = () => {};
+  /** The show has changed while somebody else has the screen. */
+  onRender: () => void = () => {};
 
   constructor(private readonly show: Show, private readonly view: HTMLCanvasElement, private readonly curtain: Curtain) {
     const close = () => this.toggle(null);
-    this.setlist = new SetList(show, { bring: (f, into) => void this.bring(f, into), live: (k) => void this.live(k), toast: (t, a) => this.toast(t, a) });
+    this.setlist = new SetList(show, { bring: (f, into) => void this.bring(f, into), live: (k) => void this.live(k), toast: (t, a) => this.toast(t, a), plan: (t) => this.onStudio('plan', t) });
     this.desk = new DeskPanel(show, close);
     this.settings = new SettingsPanel(show, close, (m) => this.toast(m), () => this.guest || void freeShow(show, this.curtain));
     this.timeline = new Timeline((t) => show.seek(t));
@@ -101,11 +108,13 @@ export class Interface {
       this.bar,
       this.timeline.el,
       h('div', { class: 'deck' },
-        h('div', { class: 'words' }, this.wSongs, this.wCam, this.wDesk, this.wSet, this.wPlay),
+        h('div', { class: 'words' }, this.wSongs, this.wPlan, this.wHand, this.wDesk, this.wCam, this.wSet, this.wPlay),
         h('div', { class: 'moves' }, this.bShuffle, this.bPrev, this.bPlay, this.bNext, this.bRepeat),
         h('div', { class: 'end' }, this.clock, this.bMute, this.volume, this.bRec, this.bFull),
       ),
     );
+    // Still being built: only visible while developing.
+    this.wPlan.hidden = this.wHand.hidden = !import.meta.env.DEV;
     this.root.className = 'before';
     // Closed panels cannot be reached by keyboard.
     for (const el of [this.setlist.el, this.desk.el, this.settings.el]) el.inert = true;
@@ -202,9 +211,9 @@ export class Interface {
   private hands() {
     const t = this.show.track;
     openMenu(this.wPlay, [
-      ...(t ? [{ label: `Play “${t.title}”`, note: 'Lights, lasers and pyro by hand', run: () => this.onTour(t) }] : []),
+      ...(t ? [{ label: `Play “${t.title}”`, note: 'Hit the notes on the beat and score', run: () => this.onTour(t) }] : []),
       { label: 'Go on tour', note: 'From a small club to the stadium', run: () => this.onTour(null) },
-    ], 'Play it yourself', () => this.wake());
+    ], 'Game', () => this.wake());
   }
   private cameras() {
     this.wCam.setAttribute('aria-expanded', 'true');
@@ -265,7 +274,7 @@ export class Interface {
           this.begin();
           void show.play(first, l.id);
         } else this.toast(r.tracks.length ? `${plural(r.tracks.length, 'song')} added to ${l.name}` : `Playlist ${l.name} added`, { label: 'Play now', run: () => void show.play(first, l.id) });
-        if (this.open !== 'songs') this.toggle('songs');
+        if (this.open !== 'songs' && !this.guest) this.toggle('songs');
         this.setlist.view(l.id);
         show.studyAhead(r.tracks.slice(1));
       }
@@ -633,6 +642,7 @@ export class Interface {
     if (this.dirty) {
       this.dirty = false;
       this.render();
+      this.onRender();
     }
     const now = performance.now();
     if (!this.before && !this.idle && !this.guest) {

@@ -67,6 +67,7 @@ export class Screens {
   private blockFor = '';
   private rowFor = '';
   private wordsFor: string[] | undefined;
+  private sayFor = '';
   private textOn = 0;
   private textMode: number = TEXT.none;
   private tCue = 0;
@@ -386,7 +387,14 @@ export class Screens {
         title = words[0];
         exact = true;
       }
-      if (cue.kind === 'intro' && cue.section === 0 && this.title) mode = into > 1 && left > 1 ? TEXT.title : TEXT.none;
+      if (cue.say) {
+        // Somebody's own words, for as long as they are planned.
+        if (cue.say !== this.sayFor) this.letters((this.sayFor = cue.say));
+        mode = TEXT.title;
+        title = cue.say;
+        sub = '';
+        exact = true;
+      } else if (cue.kind === 'intro' && cue.section === 0 && this.title) mode = into > 1 && left > 1 ? TEXT.title : TEXT.none;
       else if (cue.kind === 'outro' && this.title) mode = into > 4 && left > 2 ? TEXT.title : TEXT.none;
       else if (cue.kind === 'build' && cue.p1 > 0.99 && left < sig.meter && cue.beats >= 16 && cue.fill !== 'none') {
         mode = TEXT.count;
@@ -404,7 +412,7 @@ export class Screens {
           if (r < 0.1 || (r > 0.28 && r < 0.36)) title = this.brand;
         }
       }
-      if (this.news > 0 && this.news < 8.6 && (mode === TEXT.none || mode === TEXT.rows)) {
+      if (this.news > 0 && this.news < 8.6 && !cue.say && (mode === TEXT.none || mode === TEXT.rows)) {
         mode = TEXT.title;
         title = words?.[0] ?? this.title;
       }

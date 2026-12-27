@@ -1,0 +1,113 @@
+// Shows of one's own, without their controls: what is planned is what plays, it is kept, and hands lie on top.
+import { ok, open, same } from './harness.mjs';
+
+/** What lies with the page, shared by every "device" of this test. */
+const place = { shows: {}, writes: 0 };
+const host = async (ctx) => {
+  await ctx.exposeFunction('fakeGet', () => JSON.stringify(place.shows));
+  await ctx.exposeFunction('fakeSet', (path, id, s) => {
+    place.path = path;
+    place.shows[id] = JSON.parse(s);
+    place.writes++;
+  });
+  await ctx.addInitScript(() => {
+    const meta = { hasPendingWrites: false, fromCache: false };
+    const collection = (path) => ({
+      onSnapshot(next) {
+        window.fakeGet().then((s) => next({ docs: Object.entries(JSON.parse(s)).map(([id, v]) => ({ id, data: () => v })), metadata: meta }));
+        return () => {};
+      },
+      doc: (id) => ({ set: (v) => window.fakeSet(path, id, JSON.stringify(v)) }),
+    });
+    const doc = () => ({ onSnapshot: (next) => (setTimeout(() => next({ exists: false, data: () => undefined, metadata: meta }), 5), () => {}), set: async () => {} });
+    window.claude = { use: async (n) => (n === 'db' ? { doc, collection } : n === 'user' ? { id: async () => 'u_1' } : null) };
+  });
+};
+
+let it = await open({ before: host });
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+let { app, until, start, click } = it;
+await start();
+const songId = await app(() => window.headliner.track.id);
+
+// ---------------------------------------------------------------- planning
+await click('#word-plan');
+await until('the studio opens with the song on stage', () => window.studio.name === 'plan' && document.getElementById('studio').contains(document.querySelector('.plan')));
+ok('the music goes on', await app(() => window.headliner.phase === 'playing'));
+ok('the stage moves up, seen from the front', await app(() => window.headliner.director.lift > 0.05 && window.headliner.director.mode === 'foh'));
+await it.page.keyboard.press('Space');
+await until('space pauses', () => window.headliner.phase === 'paused');
+const beat = await app(() => window.headliner.world.runner.beat);
+await pause(700);
+ok('the lights go on in the silence', await app((b) => window.headliner.world.runner.cue !== null && window.headliner.world.runner.beat > b + 0.5, beat));
+await app(() => {
+  const s = window.headliner;
+  const D = s.map.duration;
+  window.mine = [
+    { id: 1, row: 'look', what: 'Vortex', t: 0, end: 40 },
+    { id: 2, row: 'tint', what: 'Emerald', t: 0, end: D },
+    { id: 3, row: 'flash', what: 'tunnel', t: 10, end: 30 },
+    { id: 4, row: 'flash', what: 'black', t: 30, end: 32 },
+    { id: 5, row: 'fx', what: 'flame', t: 20, end: 20.5 },
+  ];
+  s.stage(window.mine);
+  s.seek(20.2);
+});
+const now = () => app(() => { const r = window.headliner.world.runner; return { look: r.cue?.look.name, colours: r.pal.name, laser: r.lasers.filter((l) => l.lv > 0.3).map((l) => l.kind), dark: r.master < 0.2 }; });
+await until('clips are on stage at once', () => window.headliner.world.runner.cue?.look.name === 'Vortex' && window.headliner.world.runner.lasers.some((l) => l.kind === 'tunnel' && l.lv > 0.3));
+same('with their colours', (await now()).colours, 'Emerald');
+await app(() => window.headliner.seek(31));
+await until('a planned blackout is dark', () => window.headliner.world.runner.master < 0.1);
+await app(() => window.headliner.seek(60));
+await until('where nothing is planned only the screens are on', () => window.headliner.world.runner.cue?.look.name === 'Only screens');
+const cue = await app(() => { window.cue = window.headliner.world.runner.cue; window.headliner.stage([...window.mine, { id: 9, row: 'look', what: 'Aurora', t: 100, end: 120 }]); return true; });
+await pause(200);
+ok('editing elsewhere does not touch what is on stage', cue && (await app(() => window.headliner.world.runner.cue === window.cue)));
+await app(() => window.headliner.stage(null));
+await until('and nothing is kept by itself', () => window.headliner.plan === window.headliner.auto);
+
+// ---------------------------------------------------------------- keeping it
+await app(() => window.headliner.shows.set(window.headliner.track.id, window.mine));
+await app(() => window.headliner.stage(null));
+ok('a plan that is kept belongs to the song', await app(() => window.headliner.ownOn() && window.headliner.plan !== window.headliner.auto));
+await it.page.keyboard.press('Escape');
+await until('escape goes back to the show', () => !window.studio.on && !document.getElementById('ui').classList.contains('away'));
+ok('the camera is the director again', await app(() => window.headliner.director.mode === 'auto' && window.headliner.director.lift === 0));
+await app(() => window.headliner.useOwn(false));
+ok('it can be switched off', await app(() => window.headliner.plan === window.headliner.auto));
+await app(() => window.headliner.useOwn(true));
+await pause(1000);
+same('it lies with the page, in a place of its own', [place.path, Object.keys(place.shows)], ['data/users/u_1/lists/shows', [songId]]);
+
+// ---------------------------------------------------------------- the end of the song
+await click('#word-plan');
+await until('the studio again', () => window.studio.name === 'plan');
+if (await app(() => window.headliner.phase !== 'playing')) await it.page.keyboard.press('Space');
+await until('it plays', () => window.headliner.phase === 'playing');
+await app(() => window.headliner.seek(window.headliner.duration - 0.8));
+await until('at the end it waits at the beginning of the same song', () => window.headliner.phase === 'paused' && window.headliner.position < 0.1, null, 15000);
+ok('it is still the same song', (await app(() => window.headliner.track.id)) === songId);
+
+// ---------------------------------------------------------------- by hand
+await app(() => window.studio.go('hand'));
+await until('the other room', () => window.studio.name === 'hand');
+await until('nothing comes on by itself', () => window.headliner.world.runner.cue?.look.name === 'Only screens' && window.headliner.world.fx.auto === false);
+await app(async () => { const h = window.headliner.hand; const item = (row, what) => ({ row, what, shelf: '', bars: 8 }); h.put(item('look', 'Anthem')); h.put(item('tint', 'Acid')); h.put(item('flash', 'grid')); });
+await until('what is pressed comes on', () => { const r = window.headliner.world.runner; return r.cue?.look.name === 'Anthem' && r.pal.name === 'Acid' && r.lasers.some((l) => l.kind === 'grid' && l.lv > 0.3); });
+await app(() => window.headliner.hand.setAlone(false));
+await app(() => window.headliner.hand.clear());
+await until('without hands the plan underneath runs', () => window.headliner.world.runner.cue === window.headliner.plan.cues.find((c) => window.headliner.sig.t >= c.t && window.headliner.sig.t < c.end));
+await app(() => window.studio.go(null));
+ok('and hands are off again', await app(() => window.headliner.over.hand === null && window.headliner.world.fx.auto === true));
+await it.browser.close();
+
+// ---------------------------------------------------------------- another device
+it = await open({ before: host });
+({ app, until, start, click } = it);
+await until('the show has come along', (id) => window.headliner.shows.get(id)?.clips.length === 5, songId);
+await start();
+await until('and plays when the song comes up', () => window.headliner.world.runner.cue?.look.name === 'Vortex');
+const writes = place.writes;
+await pause(900);
+same('reading writes nothing', place.writes, writes);
+await it.finish();

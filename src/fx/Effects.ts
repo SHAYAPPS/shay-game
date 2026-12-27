@@ -48,6 +48,8 @@ export class Effects {
   pyro = true;
   /** Fire the planned effects. Off while somebody fires them by hand. */
   auto = true;
+  /** The song is standing still while its lights are rehearsed: what is planned for this moment has been fired already. */
+  waiting = false;
   /** Smoke left hanging in the air, 0..1. */
   smoke = 0;
   sound: FxSound | null = null;
@@ -83,7 +85,7 @@ export class Effects {
   step(sig: Signals, dt: number, time: number, run: Runner) {
     this.now = time;
     this.pal = run.pal.c;
-    if (sig.playing) {
+    if (sig.playing && !this.waiting) {
       if (sig.t < this.lastT - 0.05 || sig.t > this.lastT + 0.7) this.seek(sig.t);
       while (this.qi < this.queue.length && this.queue[this.qi].at <= sig.t) {
         const { at, e } = this.queue[this.qi++];

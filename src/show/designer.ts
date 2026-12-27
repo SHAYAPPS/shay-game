@@ -26,7 +26,7 @@ const TASTE: Record<Style, Taste> = {
 const isPeak = (s: Section) => s.kind === 'drop' || s.kind === 'chorus';
 
 /** Every look by the name it goes by. */
-const BY_NAME = new Map([...Object.values(LOOKS).flat(), ...SPECIAL].map((m: LookMaker) => [m(new Rng(1), 0.9).name, m]));
+export const BY_NAME = new Map([...Object.values(LOOKS).flat(), ...SPECIAL].map((m: LookMaker) => [m(new Rng(1), 0.9).name, m]));
 
 /**
  * Write a complete cue sheet for a song: which look runs when, in which colours, how each phrase
@@ -181,6 +181,7 @@ export function designShow(map: SongMap, opt: DesignOptions): ShowPlan {
           visual: sig.visual + pi * 7 + (peak ? hi * 3 : 0),
           shots: shotsFor(s, pi, hi, s === finale, rng),
           fill,
+          share,
         });
         bar = endBar;
       });

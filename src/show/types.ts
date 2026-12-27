@@ -70,6 +70,15 @@ export interface Laser {
   dm: 'on' | 'kick' | 'alt' | 'chase' | 'eighth';
 }
 
+/** Lights that stay on for as long as they are wanted: a finger on the desk, or a place in somebody's plan. */
+export type FlashKind = 'strobe' | 'blind' | 'white' | 'black' | Exclude<LaserKind, 'off'>;
+export interface Hold {
+  t: number;
+  end: number;
+  what: FlashKind;
+  power: number;
+}
+
 export type StrobeKind = 'off' | 'snare' | 'kick' | 'eighth' | 'roll' | 'random' | 'ladder' | 'down';
 export interface Hit {
   p: StrobeKind;
@@ -157,6 +166,12 @@ export interface Cue {
   shots: ShotStyle;
   /** What the last bar does before the next cue. */
   fill: 'none' | 'black' | 'strobe' | 'white' | 'chase';
+  /** How much of the look is used, 0..1. */
+  share?: number;
+  /** Written on the big screens all through this cue. */
+  say?: string;
+  /** Cues with the same key are the same: nothing on stage has to change. */
+  key?: string;
 }
 
 export type FxKind = 'flame' | 'fireball' | 'spark' | 'co2' | 'confetti' | 'streamer' | 'firework' | 'comet' | 'waterfall' | 'blackout' | 'whiteout';
@@ -197,4 +212,6 @@ export interface ShowPlan {
   palettes: Palette[];
   /** For the big screens, when the song peaks. */
   words?: string[];
+  /** Strobes, blinders, lasers, white and dark, by hand-made plan. */
+  holds?: Hold[];
 }

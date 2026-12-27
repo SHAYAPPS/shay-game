@@ -654,6 +654,8 @@ const onlyScreens: LookMaker = (_r, _e) =>
     facade: 0,
   });
 export const SPECIAL: LookMaker[] = [onlyScreens];
+/** Nobody has put any light on. */
+export const DARK: Look = onlyScreens(null as unknown as Rng, 0);
 
 /** Trim a look down to a lower budget, so the first chorus never empties the tank. */
 export function hold(l: Look, share: number): Look {

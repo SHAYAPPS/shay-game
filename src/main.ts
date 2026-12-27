@@ -1,7 +1,10 @@
 import { Show } from './app/Show';
 import { Curtain } from './ui/curtain';
 import { h } from './ui/dom';
+import { HandRoom } from './ui/hand/HandRoom';
 import { Interface } from './ui/Interface';
+import { Plan } from './ui/plan/Plan';
+import { Studio } from './ui/studio/Studio';
 import { Tour } from './ui/tour/Tour';
 import { freeRoom, freeShow } from './ui/venues';
 
@@ -64,8 +67,12 @@ async function boot() {
   const curtain = new Curtain(s.world, freeRoom('stadium'));
   ui = new Interface(s, view, curtain);
   tour = new Tour(s, ui, curtain);
-  Object.assign(window, { headliner: s, tour });
+  const studio = new Studio(s, ui);
+  studio.furnish({ plan: new Plan(studio), hand: new HandRoom(studio) });
+  Object.assign(window, { headliner: s, tour, studio });
   ui.onTour = (t) => void (t ? tour!.playOne(t) : tour!.enter());
+  ui.onStudio = (room, t) => void studio.open(room, t ?? s.track);
+  ui.onRender = () => studio.render();
   const slow = document.getElementById('slow');
   if (slow) slow.hidden = !s.quality.software;
   const size = () => s.quality.resize(window.innerWidth, window.innerHeight);
@@ -95,6 +102,7 @@ async function boot() {
     s.frame(ms);
     ui!.tick(Math.min(0.1, ms / 1000));
     tour!.tick(Math.min(0.1, ms / 1000));
+    studio.tick(Math.min(0.1, ms / 1000));
     if (first) {
       first = false;
       view.classList.add('on');

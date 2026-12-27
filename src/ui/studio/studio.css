@@ -1,0 +1,32 @@
+/* The studio: a desk at the lower edge of the screen, with the stage above it. */
+#studio { position: fixed; inset: auto 0 0; font: 500 16px/1.35 var(--text); color: var(--ink); background: var(--pane); box-shadow: 0 -1px 0 rgb(246 244 239 / 0.14), 0 -22px 60px rgb(0 0 0 / 0.55); padding-bottom: env(safe-area-inset-bottom); user-select: none; -webkit-user-select: none; max-height: 100dvh; display: flex; flex-direction: column; animation: desk-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1); }
+@keyframes desk-in { from { transform: translateY(40px); opacity: 0; } }
+body.in-studio #ui .toasts { bottom: calc(var(--studio, 400px) + 14px); }
+.studio-head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; padding: 7px var(--edge) 5px; }
+.studio-song { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: -8px; }
+.studio-song > div { min-width: 0; }
+.studio-song h2 { margin: 0; font: 800 26px/1 var(--display); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-song p { margin: 2px 0 0; font-size: 14px; line-height: 1.2; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.studio-moves { display: flex; align-items: center; gap: 4px; }
+.studio-moves .play { width: 46px; height: 46px; margin: 0 6px; }
+.studio-moves .clock { min-width: 104px; margin: 0 0 0 6px; }
+.studio-tools { display: flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; }
+.studio-tools > div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.studio-learn { padding: 22px var(--edge) 30px; }
+.studio-learn p { margin: 0 0 10px; }
+@media (max-width: 860px) {
+  .studio-head { grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+  .studio-moves .clock { min-width: 0; font-size: 15px; }
+}
+@media (max-width: 560px) {
+  .studio-head { padding: 5px 10px 3px; gap: 4px; }
+  .studio-song h2 { font-size: 22px; }
+  .studio-moves .play { width: 42px; height: 42px; margin: 0 2px; }
+  #studio-start { display: none; }
+}
+@media (max-height: 520px) {
+  .studio-head { padding-block: 3px 2px; }
+  .studio-song h2 { font-size: 21px; }
+  .studio-song p { display: none; }
+  .studio-moves .play { width: 40px; height: 40px; }
+}

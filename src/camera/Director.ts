@@ -28,6 +28,9 @@ export class Director {
   lift = 0;
   /** The same sideways: positive moves the stage to the right. */
   aside = 0;
+  /** A wider lens, for when only a part of the picture can be seen. */
+  wide = 1;
+  private widened = 1;
   private lifted = 0;
   private moved = 0;
   private punch = 0;
@@ -55,6 +58,11 @@ export class Director {
     this.rng = new Rng((p?.seed ?? 1) + 99);
     this.cue = null;
     this.endBeat = -1e9;
+  }
+
+  /** The plan is being edited while it runs: keep the picture. */
+  swapPlan(p: ShowPlan | null) {
+    this.plan = p;
   }
 
   setMode(m: CamMode, cam: THREE.PerspectiveCamera) {
@@ -131,8 +139,8 @@ export class Director {
         list = site.camera.play;
         len = m * fast * (peak ? 4 : 8);
       }
-      // Cut on the bar line.
-      const into = b - c.beat;
+      // Cut on the bar line. Cues count their beats from the start of the recording.
+      const into = b + run.zero - c.beat;
       const next = Math.ceil((into + 0.5) / m) * m;
       len = Math.max(m, next + len - m - into);
     }
@@ -212,7 +220,8 @@ export class Director {
     if (Math.abs(this.moved) > 0.001) cam.rotateY(Math.atan(this.moved * half * cam.aspect));
     // Portrait phones need a wider lens to hold the stage.
     const fit = cam.aspect < 1.2 ? lerp(1.42, 1, clamp((cam.aspect - 0.45) / 0.75, 0, 1)) : 1;
-    const fov = clamp(o.fov * fit * this.zoom * (1 - 0.05 * this.punch * calm), 12, 100);
+    this.widened = damp(this.widened, this.wide, 3, dt);
+    const fov = clamp(o.fov * fit * this.zoom * this.widened * (1 - 0.05 * this.punch * calm), 12, 104);
     if (Math.abs(cam.fov - fov) > 0.001) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

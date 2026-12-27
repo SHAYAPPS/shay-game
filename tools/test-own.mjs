@@ -75,6 +75,8 @@ for (const s of songs) {
   }
   ok(`${s.id}: the recommended show is the automatic one`, looks === all, `${looks} of ${all}`);
   ok(`${s.id}: no holes and no overlaps`, plan.cues.every((c, i) => c.end > c.t && (!i || Math.abs(c.t - plan.cues[i - 1].end) < 1e-6)) && plan.cues[0].t === 0 && plan.cues.at(-1).end === s.map.duration);
+  const flashes = s.rec.filter((c) => c.row === 'flash');
+  ok(`${s.id}: no flash is recommended twice`, !flashes.some((a) => flashes.some((c) => c !== a && c.what === a.what && c.t < a.end && c.end > a.t)), `${flashes.length} flashes`);
   same(`${s.id}: nothing is recommended where everything is planned`, D.ghosts(D.accept([], s.rec), s.rec, s.grid).length, 0);
 }
 const plan = D.direct(map, rec, auto);

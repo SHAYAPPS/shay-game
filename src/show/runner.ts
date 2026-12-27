@@ -278,7 +278,9 @@ export class Runner {
     } else this.since += dt;
     this.cue = cue;
     const look = this.cur.look;
-    const pal = (this.pal = o.palette ?? this.cur.pal);
+    // One set of colours for the whole evening is for automatic shows. What somebody has chosen for this song wins.
+    const all = hand?.pal || this.plan?.own ? null : o.palette;
+    const pal = (this.pal = all ?? this.cur.pal);
     const b = (this.beat = live ? sig.beat : this.idle * 1.7);
     const spb = live ? sig.spb : 0.6;
     const p = hand?.look && cue !== planned ? sat(this.handBeats / hand.beats) : cue ? lerp(cue.p0, cue.p1, sat((sig.t - cue.t) / Math.max(0.01, cue.end - cue.t))) : 0.5;
@@ -354,9 +356,9 @@ export class Runner {
         L *= master;
 
         if (main) {
-          this.paint(main.cl, f, n, b, p, main === A ? pal : o.palette ?? this.old?.pal ?? pal, this.c);
+          this.paint(main.cl, f, n, b, p, main === A ? pal : all ?? this.old?.pal ?? pal, this.c);
           if (A && B && main === A && lb > 0.02) {
-            this.paint(B.cl, f, n, b, this.oldP, o.palette ?? this.old?.pal ?? pal, this.c2);
+            this.paint(B.cl, f, n, b, this.oldP, all ?? this.old?.pal ?? pal, this.c2);
             const w = lb / (la + lb);
             for (let i = 0; i < 3; i++) this.c[i] = lerp(this.c[i], this.c2[i], w);
           }

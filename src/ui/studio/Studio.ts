@@ -126,7 +126,7 @@ export class Studio implements Frame {
     if (!name || !this.on) return;
     const busy = show.phase === 'loading' || show.phase === 'between';
     // Between two songs a desk that is being played stays where it is, and says itself what comes next.
-    if (busy || this.coming) return this.room?.name === 'hand' ? undefined : this.wait();
+    if (busy || this.coming) return this.room?.name === 'hand' && !this.coming ? undefined : this.wait();
     if (name === 'plan' && !show.map) {
       this.ui.toast(show.track && show.duration > 15 * 60 ? 'Only songs of up to fifteen minutes can be planned.' : 'This song is not on stage yet. Try again in a moment.');
       return this.go(null);

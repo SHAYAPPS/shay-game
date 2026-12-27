@@ -1,7 +1,6 @@
 import type { Show } from '../../app/Show';
 import { itemOf, WORDS, type Item } from '../../show/catalogue';
 import { lookNamed } from '../../show/direct';
-import { PALETTES } from '../../show/palettes';
 import type { FlashKind, FxKind, Look } from '../../show/types';
 import { Rack } from './rack';
 import type { Takes } from './takes';
@@ -226,8 +225,6 @@ export class Play {
         hand.drop('tint');
       }
     }
-    // What the person has chosen for every automatic show must not cover the colours they are pressing now.
-    show.over.palette = tint ? null : (PALETTES.find((p) => p.name === show.settings.colours) ?? null);
     const want = new Set([...this.lasers.on, ...this.flashes.map((f) => f.what)]);
     for (const w of [...hand.on]) if (!want.has(w)) {
       hand.drop('flash', w);

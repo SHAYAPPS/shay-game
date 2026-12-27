@@ -247,7 +247,7 @@ export class Interface {
 
   toast(text: string, action?: Action | Action[], ms = action ? 9000 : 5200) {
     const words = h('span', { dir: 'auto' }, text);
-    const el = h('div', { class: 'toast' }, words);
+    const el = h('div', { class: [action].flat().length > 1 ? 'toast choice' : 'toast' }, words);
     const gone = () => el.remove();
     if (action) el.append(h('div', null, [action].flat().map((a) => h('button', { type: 'button', onclick: () => (gone(), a.run()) }, a.label))));
     while (this.toasts.children.length > 2) this.toasts.firstChild!.remove();

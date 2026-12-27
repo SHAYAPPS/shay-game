@@ -245,8 +245,8 @@ dialog dd { margin: 0; color: var(--ink2); }
   .timeline { height: 72px; }
 }
 @media (max-width: 560px) {
-  .toast:has(button + button) { flex-wrap: wrap; justify-content: center; text-align: center; }
-  .toast:has(button + button) > div { margin: 0; }
+  .toast.choice { flex-wrap: wrap; justify-content: center; text-align: center; }
+  .toast.choice > div { margin: 0; }
   .dock { padding: 90px 14px calc(8px + env(safe-area-inset-bottom)); }
   .now img { width: 48px; height: 48px; }
   .now { gap: 11px; }

@@ -117,7 +117,7 @@ kbd { font-family: var(--text); }
 .join::before, .join::after { content: ""; height: 1px; background: var(--line); }
 .join::before { width: 50px; }
 .join::after { flex: 1; }
-.set li:has(.join) button { border-bottom: 0; }
+.set .joined button { border-bottom: 0; }
 .set em { font-style: normal; font-weight: 650; font-size: 15px; color: var(--ink2); }
 .set button:hover em { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
 .levels { display: flex; margin-top: 20px; border-radius: 6px; background: rgb(246 244 239 / 0.13); padding: 3px; }

@@ -251,7 +251,7 @@
   & .paces { flex: 0 0 136px; order: 1; }
   & .soft { flex: none; font-size: 0; gap: 0; padding: 0 9px; }
 }
-.studio-head:has(.hand-tabs) { gap: 8px; }
+body[data-hand="side"] .studio-head { gap: 8px; }
 .hand-tools .hand-tabs button { min-height: 34px; padding: 0 9px; }
 @media (max-width: 740px) {
   .hand[data-shape="side"] {
@@ -269,4 +269,4 @@
   .hand[data-shape="up"] .road { display: none; }
 }
 /* The plates on the stage and a message do not cover each other. */
-body.in-studio:has(.hand:is([data-shape="up"], [data-shape="side"])) #ui .toasts { bottom: calc(var(--studio, 400px) + 72px); }
+body.in-studio:is([data-hand="up"], [data-hand="side"]) #ui .toasts { bottom: calc(var(--studio, 400px) + 72px); }

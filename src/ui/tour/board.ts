@@ -80,7 +80,7 @@ export function tonight(s: TourState, g: Gig, o: Tonight): HTMLElement {
             const r = starRow(15);
             r.set(o.best(t));
             const next = o.songs[i + 1];
-            return h('li', null, h('button', { type: 'button', id: `set-song-${i}`, 'aria-label': `${t.title}. Choose another song`, onclick: (e: Event) => o.swap(i, e.currentTarget as HTMLElement) },
+            return h('li', { class: next ? 'joined' : null }, h('button', { type: 'button', id: `set-song-${i}`, 'aria-label': `${t.title}. Choose another song`, onclick: (e: Event) => o.swap(i, e.currentTarget as HTMLElement) },
               h('img', { src: o.cover(t), alt: '', width: '48', height: '48' }), h('span', null, h('b', { dir: 'auto' }, t.title), h('i', { dir: 'auto' }, t.artist || 'Unknown artist')), o.best(t) ? r.el : null, h('em', null, 'Change')),
               next ? h('p', { class: 'join' }, o.blends(t, next) ? 'blends into' : 'cuts to') : null);
           })),

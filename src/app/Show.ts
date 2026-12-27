@@ -179,6 +179,7 @@ export class Show {
 
   constructor(canvas: HTMLCanvasElement) {
     this.world = new World(canvas);
+    this.world.screens.patient = true;
     this.quality = new Quality(this.world);
     this.audience = new Audience(this.engine);
     this.world.fx.sound = (kind, power) => this.engine.effect(kind, power);

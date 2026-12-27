@@ -106,7 +106,8 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
       p1: (b - from) / Math.max(0.01, to - from),
       fade,
       energy: s?.energy ?? 0.5,
-      visual: W ? hashString(W.what) % 9000 : (q?.visual ?? 0),
+      // The variant of a picture that is on its card.
+      visual: W && W.what !== WORDS ? 7 : (q?.visual ?? 0),
       shots: q?.shots ?? 'float',
       fill: 'none',
       say,

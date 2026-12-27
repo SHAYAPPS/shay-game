@@ -1,7 +1,6 @@
 import type { Show } from '../../app/Show';
 import { itemOf, WORDS, type Item } from '../../show/catalogue';
 import { lookNamed } from '../../show/direct';
-import { PALETTES } from '../../show/palettes';
 import type { FlashKind, FxKind, Look } from '../../show/types';
 import { Rack } from './rack';
 import type { Takes } from './takes';
@@ -14,6 +13,8 @@ const DUSK = 4;
 const CLIMB: Partial<Record<FxKind, number>> = { firework: 1.5 };
 /** Beats until something without a rhythm of its own has to be set off again to go on. */
 const AGAIN: Partial<Record<FxKind, number>> = { spark: 6, waterfall: 12, confetti: 8 };
+/** For so long something can be seen once it has been set off: seconds, or beats where it keeps time with the song. */
+const LASTS: Partial<Record<FxKind, number>> = { flame: 0.6, fireball: 1, co2: 1, confetti: 3.5, streamer: 2.5, firework: 3.5, comet: 1.5 };
 const DARK = 'Only screens';
 
 interface Flash {
@@ -45,8 +46,13 @@ export class Play {
   wall: { what: string; text?: string } | null = null;
   /** Something on the desk has to look different. */
   onChange: () => void = () => {};
+  /** Somebody has held something down who has never tapped anything: perhaps they expected it to stay. */
+  onHeld: () => void = () => {};
+  private tapped = false;
   private flashes: Flash[] = [];
   private fires: Fire[] = [];
+  /** Until when every kind of fire can be seen. */
+  private readonly burning = new Map<string, number>();
   /** The last variant of every look, so that the one that comes back is the one that was there. */
   private readonly variants = new Map<string, Look>();
   /** When the lamps have gone down after "everything off". */
@@ -76,7 +82,11 @@ export class Play {
       this.flashes = this.flashes.filter((q) => q.end > at);
     }
     if (fire) this.burnt(fire);
-    if (!this.racks.some((r) => r.release(by, at, lost)) && !f && !fire) return false;
+    const press = this.racks.map((r) => r.release(by, at, lost)).find((q) => q);
+    if (!press && !f && !fire) return false;
+    if (press === 'hold' && !this.tapped) this.onHeld();
+    // Told once, or found out.
+    this.tapped ||= press === 'tap' || press === 'hold';
     this.sync(at);
     return true;
   }
@@ -95,6 +105,10 @@ export class Play {
     if (item.row === 'fx') return this.fires.some((f) => f.item === item);
     if (item.shelf === 'Flashes') return this.flashes.some((f) => f.what === item.what);
     return (item.row === 'look' ? this.looks : item.row === 'tint' ? this.tints : this.lasers).isDown(item.what, flash);
+  }
+  /** Fire that was set off here can still be seen. */
+  burns(item: Item) {
+    return this.burning.has(item.what);
   }
   /** Is there anything on this stage that can do it, and is it allowed to? */
   can(item: Item) {
@@ -133,6 +147,8 @@ export class Play {
   private shoot(f: Fire, at = performance.now()) {
     const kind = f.item.what as FxKind;
     this.show.fire(kind);
+    const { spb } = this.show.sig;
+    this.burning.set(kind, at + 1000 * (LASTS[kind] ?? AGAIN[kind]! * spb));
     // While the music stands still this is only trying things out.
     if (this.show.phase !== 'playing') return;
     const t = this.takes.time(at) + (CLIMB[kind] ?? 0);
@@ -168,6 +184,12 @@ export class Play {
     hand.fade = DUSK;
     hand.n++;
     this.dusk = performance.now() + DUSK * this.show.sig.spb * 1000 + 400;
+  }
+
+  /** The lamps have gone down, or nobody wants to wait for that. */
+  dawn() {
+    if (this.dusk && !this.show.hand.names.look) this.show.hand.drop('look');
+    this.dusk = 0;
   }
 
   /** Back to the colours of the song. */
@@ -209,8 +231,6 @@ export class Play {
         hand.drop('tint');
       }
     }
-    // What the person has chosen for every automatic show must not cover the colours they are pressing now.
-    show.over.palette = tint ? null : (PALETTES.find((p) => p.name === show.settings.colours) ?? null);
     const want = new Set([...this.lasers.on, ...this.flashes.map((f) => f.what)]);
     for (const w of [...hand.on]) if (!want.has(w)) {
       hand.drop('flash', w);
@@ -239,6 +259,7 @@ export class Play {
     this.fires.length = 0;
     this.wall = null;
     this.dusk = 0;
+    this.burning.clear();
     this.variants.clear();
   }
 
@@ -249,11 +270,11 @@ export class Play {
       this.flashes = this.flashes.filter((f) => f.end > now);
       this.sync(now);
     }
-    if (this.dusk && now > this.dusk) {
-      this.dusk = 0;
-      if (!this.show.hand.names.look) this.show.hand.drop('look');
-    }
+    if (this.dusk && now > this.dusk) this.dawn();
     const { beat } = this.show.sig;
+    let out = false;
+    for (const [what, end] of this.burning) if (end <= now) out = this.burning.delete(what);
+    if (out) this.onChange();
     for (const f of this.fires) {
       if (jumped) this.note(f);
       // The beat has gone back: another place in the song, or live sound that is counted anew.

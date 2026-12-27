@@ -62,6 +62,10 @@ same('which win over the colours for every automatic show', (await now()).colour
 await app(() => window.headliner.set('colours', 'auto'));
 await app(() => window.headliner.seek(31));
 await until('a planned blackout is dark', () => window.headliner.world.runner.master < 0.1);
+await pause(600);
+ok('and stays dark while the song is paused on it', await app(() => window.headliner.world.runner.master < 0.1));
+await app(() => { const s = window.headliner; s.stage([...window.mine, { id: 7, row: 'flash', what: 'white', t: 36, end: 36.25 }]); window.flashed = 0; const r = s.world.runner; const see = () => { window.flashed = Math.max(window.flashed, r.white); if (s.position === 36.02) requestAnimationFrame(see); }; s.seek(36.02); see(); });
+await until('a short flash passes even then, so the lights with it can be seen', () => window.flashed > 0.5 && window.headliner.world.runner.white < 0.05);
 await app(() => window.headliner.seek(60));
 await until('where nothing is planned only the screens are on', () => window.headliner.world.runner.cue?.look.name === 'Only screens');
 const cue = await app(() => { window.cue = window.headliner.world.runner.cue; window.headliner.stage([...window.mine, { id: 9, row: 'look', what: 'Aurora', t: 100, end: 120 }]); return true; });
@@ -95,6 +99,8 @@ ok('it is still the same song', (await app(() => window.headliner.track.id)) ===
 // ---------------------------------------------------------------- by hand
 await app(() => window.studio.go('hand'));
 await until('the other room', () => window.studio.name === 'hand');
+await app(() => window.headliner.director.setMode('auto', window.headliner.world.cam));
+await until('the cameras keep the stage in view', () => { const s = window.headliner; return s.director.playing && s.world.site.camera.play.includes(s.director.shot); });
 await until('nothing comes on by itself', () => window.headliner.world.runner.cue?.look.name === 'Only screens' && window.headliner.world.fx.auto === false);
 await app(async () => { const h = window.headliner.hand; const item = (row, what) => ({ row, what, shelf: '', bars: 8 }); h.put(item('look', 'Anthem')); h.put(item('tint', 'Acid')); h.put(item('flash', 'grid')); });
 await until('what is pressed comes on', () => { const r = window.headliner.world.runner; return r.cue?.look.name === 'Anthem' && r.pal.name === 'Acid' && r.lasers.some((l) => l.kind === 'grid' && l.lv > 0.3); });
@@ -119,7 +125,7 @@ await app(() => window.headliner.hand.setAlone(false));
 await app(() => window.headliner.hand.clear());
 await until('without hands the plan underneath runs', () => window.headliner.world.runner.cue === window.headliner.plan.cues.find((c) => window.headliner.sig.t >= c.t && window.headliner.sig.t < c.end));
 await app(() => window.studio.go(null));
-ok('and hands are off again', await app(() => window.headliner.over.hand === null && window.headliner.world.fx.auto === true));
+ok('and hands are off again', await app(() => window.headliner.over.hand === null && window.headliner.world.fx.auto === true && !window.headliner.director.playing && !window.headliner.director.facing));
 
 // ---------------------------------------------------------------- opening it from anywhere
 await app(() => { window.headliner.set('repeat', 'off'); window.entered = []; const r = window.studio.rooms.plan; const f = r.enter.bind(r); r.enter = () => (window.entered.push(window.headliner.track.title), f()); });

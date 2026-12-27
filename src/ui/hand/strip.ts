@@ -1,3 +1,4 @@
+import type { SongMap } from '../../audio/analysis/types';
 import type { Show } from '../../app/Show';
 import { itemOf } from '../../show/catalogue';
 import type { ShowPlan } from '../../show/types';
@@ -11,12 +12,13 @@ import { Takes, type Reel } from './takes';
 export class Strip {
   private readonly ahead = new Ahead();
   private readonly timeline = new Timeline((t) => this.show.seek(t));
-  private readonly tape = h('canvas', { class: 'tape', 'aria-hidden': 'true' });
+  private readonly tape = h('canvas', { class: 'played', 'aria-hidden': 'true' });
   private readonly bKeep = h('button', { type: 'button', class: 'keep', id: 'hand-keep', title: 'Make a show for this song out of what you have played', onclick: () => this.takes.now && this.keep(this.takes.now) }, h('i', null), h('b', null, 'Keep as my show'));
-  private readonly hint = h('p', { class: 'hint' }, 'What you play is written down');
+  private readonly hint = h('p', { class: 'hint' });
   readonly el = h('div', { class: 'strip' }, this.ahead.el, h('div', { class: 'road' }, this.timeline.el, this.tape), h('div', { class: 'keeping' }, this.hint, this.bKeep));
   /** Plans without fire, for when nothing runs by itself: a dot on the timeline would be a false promise. */
   private readonly bare = new WeakMap<ShowPlan, ShowPlan>();
+  private map: SongMap | null = null;
   private drawn = '';
   private soon = 0;
   private offered = true;
@@ -37,10 +39,13 @@ export class Strip {
     const live = show.ear !== null;
     this.timeline.live(live);
     if (!live) this.timeline.set(show.map, plan, show.duration);
+    this.map = show.map;
     this.el.classList.toggle('is-live', !this.takes.now);
   }
   tick(dt: number) {
     const { show } = this;
+    // The last song has gone and the next one is on its way.
+    if (!show.map && this.map) this.timeline.set((this.map = null), null, 0);
     this.ahead.update(show);
     if (show.ear) {
       const { sig } = show;
@@ -49,6 +54,9 @@ export class Strip {
     this.soon -= dt;
     if (this.soon > 0) return;
     this.soon = 0.25;
+    // First how it works, then what happens with it.
+    const hint = this.takes.now?.touched ? 'What you play is written down' : 'Tap and it stays on, hold and it goes with your finger';
+    if (this.hint.textContent !== hint) this.hint.textContent = hint;
     this.offer(Takes.worth(this.takes.now));
     this.draw();
   }

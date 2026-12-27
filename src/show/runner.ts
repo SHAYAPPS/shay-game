@@ -152,6 +152,8 @@ export class Runner {
   private readonly rayOf: (LaserKind | null)[] = [null, null];
   /** The cue as it looks with everything put on top by hand, and what it was made from. */
   private made: { from: Cue | null; n: number; cue: Cue } | null = null;
+  /** Seconds for which the song has been standing still while its lights are rehearsed. */
+  private stood = 0;
   /** Beats since the look that was put on by hand came on. */
   private handBeats = 0;
   /** How far the last cue had got when it ended. */
@@ -233,9 +235,11 @@ export class Runner {
     if (h) for (const w of h.on) on(w, 1);
     if (!live || h?.alone) return;
     for (const q of this.holds) {
-      if (t < q.t || t >= q.end) continue;
+      // A short flash passes by even while the song is paused right on it. Otherwise nobody could see what comes with it.
+      const at = q.end - q.t < 2 ? t + this.stood : t;
+      if (t < q.t || at >= q.end) continue;
       // A long white burns down over its last moments instead of being cut off.
-      const burn = q.what === 'white' ? Math.min(1, ((q.end - t) / Math.min(0.3, (q.end - q.t) * 0.8)) ** 0.7) : 1;
+      const burn = q.what === 'white' ? Math.min(1, ((q.end - at) / Math.min(0.3, (q.end - q.t) * 0.8)) ** 0.7) : 1;
       on(q.what, q.power * burn);
     }
   }
@@ -265,6 +269,7 @@ export class Runner {
     const cue = live && hand && (hand.alone || !hand.empty) ? this.withHand(planned, hand) : planned;
     if (cue === planned) this.made = null;
     this.handBeats += dt / Math.max(0.2, sig.spb);
+    this.stood = live && sig.t === this.lastT ? this.stood + dt : 0;
     this.hold(sig.t, live, o);
     const jumped = live && Math.abs(sig.t - this.lastT) > 0.5;
     this.lastT = sig.t;

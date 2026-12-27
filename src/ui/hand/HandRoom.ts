@@ -50,7 +50,7 @@ export class HandRoom implements Room {
   private readonly bNothing = this.choice('hand-nothing', 'Nothing', 'Only what you press comes on', true);
   private readonly bShow = this.choice('hand-show', 'The show', 'The show runs, and what you press lies on top', false);
   private readonly bTake = h('button', { type: 'button', class: 'soft', id: 'hand-take', title: 'Design a different show for this song', hidden: true, onclick: () => void this.show.restage() }, icon('again', 20), 'New take');
-  private readonly either = h('div', { class: 'either', role: 'radiogroup', 'aria-label': 'What runs by itself' }, this.bNothing, this.bShow);
+  private readonly either = h('div', { class: 'hand-either', role: 'radiogroup', 'aria-label': 'What runs by itself' }, this.bNothing, this.bShow);
   private readonly tabs = TABS.map(([id, name]) => h('button', { type: 'button', role: 'tab', 'data-tab': id, onclick: () => this.turn(id) }, name));
   private readonly tabBar = h('div', { class: 'hand-tabs', role: 'tablist', 'aria-label': 'More of the desk' }, this.tabs);
   private readonly bMore = h('button', { type: 'button', class: 'hk plain', id: 'tint-more', title: 'More colours', onclick: () => this.tints.classList.toggle('second') }, h('b', null, 'More'));
@@ -60,8 +60,9 @@ export class HandRoom implements Room {
   private readonly master: HTMLElement;
   private shape: Shape | '' = '';
 
-  /** The room is open. */
+  /** The room is open, and since when. */
   private on = false;
+  private since = 0;
   /** Nothing runs by itself. */
   private alone = true;
   private map: SongMap | null = null;
@@ -80,7 +81,7 @@ export class HandRoom implements Room {
 
     const flashes = FLASH_KEYS.map(([code, what]) => this.pad(new Pad(itemOf('flash', what)!, { code, flash: true, name: what === 'fan' ? 'Lasers' : undefined }), code));
     const fires = FIRE_KEYS.map(([code, what]) => this.pad(new Pad(itemOf('fx', what)!, { code }), code));
-    const lasers = ITEMS.filter((i) => i.shelf === 'Lasers').map((i, k) => this.pad(new Pad(i, { code: LASER_KEYS[k] }), LASER_KEYS[k]));
+    const lasers = ITEMS.filter((i) => i.shelf === 'Lasers').map((i, k) => this.pad(new Pad(i, { code: LASER_KEYS[k], face: 'picture' }), LASER_KEYS[k]));
     const tints = ITEMS.filter((i) => i.row === 'tint').map((i, k) => this.pad(new Pad(i, { code: TINT_KEYS[k], face: 'swatch' }), TINT_KEYS[k]));
     this.flashes = h('div', { class: 'flashes', role: 'group', 'aria-label': 'Flashes, on while you hold them' }, flashes);
     this.hits = h('div', { class: 'hits' }, this.flashes, h('div', { class: 'fires', role: 'group', 'aria-label': 'Fire and paper' }, fires));
@@ -92,6 +93,7 @@ export class HandRoom implements Room {
     this.arrange();
     for (const m of [LOW, NARROW]) m.addEventListener('change', () => this.arrange());
     this.play.onChange = () => this.paint();
+    this.play.onHeld = () => frame.ui.toast('Held down, it goes with your finger. Tap it and it stays on.');
     this.hands();
     void readKeyboard(() => {
       for (const p of this.pads) p.print();
@@ -115,6 +117,7 @@ export class HandRoom implements Room {
   enter() {
     if (!this.on) {
       this.on = true;
+      this.since = performance.now();
       this.play.reset();
       this.show.handsOn(true, this.alone);
       this.fader.value = 1;
@@ -164,9 +167,11 @@ export class HandRoom implements Room {
       if (!way) return;
       lay = way === 'lay';
     }
-    const here = this.on && this.takes.now === r;
+    // Between two songs the next one has been announced already, and the plan would open with that.
+    const here = this.on && this.takes.now === r && show.track === r.track && !!show.map;
     this.takes.keep(r, lay);
     if (here) frame.go('plan');
+    else show.useOwn(true, r.track);
     frame.ui.toast(here ? 'Kept. Here you can change every bit of it.' : `Kept. This is your show for ${name} now.`);
   }
 
@@ -180,13 +185,20 @@ export class HandRoom implements Room {
     // Only the first one changes with the song.
     this.bankPads = [page(this.banks[0]), ...(this.bankPads.length ? this.bankPads.slice(1) : BANKS.map(page))];
     this.looks.replaceChildren(...this.banks.map((b, i) => h('div', { class: 'bank', role: 'group', 'aria-label': b.note, 'data-bank': b.id }, this.bankPads[i].map((p) => this.pad(p)), Array.from({ length: TEN - this.bankPads[i].length }, blank))));
-    if (!this.bankKeys.childElementCount) this.bankKeys.append(...this.banks.map((b, i) => h('button', { type: 'button', class: 'hk plain', 'data-bank': b.id, title: `${b.note} (↑ ↓)`, onclick: () => this.flip(i) }, h('u', { 'aria-hidden': 'true' }), h('b', null, b.name))));
+    const first = this.bankKeys.firstElementChild?.querySelector('b');
+    if (first) first.textContent = this.banks[0].name;
+    else this.bankKeys.append(...this.banks.map((b, i) => h('button', { type: 'button', class: 'hk plain', 'data-bank': b.id, title: `${b.note} (↑ ↓)`, onclick: () => this.flip(i) }, h('u', { 'aria-hidden': 'true' }), h('b', null, b.name), h('kbd', { 'aria-hidden': 'true' }))));
     this.flip(this.bank);
   }
   private flip(to: number) {
     this.bank = (to + this.banks.length) % this.banks.length;
     [...this.looks.children].forEach((el, i) => ((el as HTMLElement).hidden = i !== this.bank));
-    [...this.bankKeys.children].forEach((el, i) => el.setAttribute('aria-pressed', String(i === this.bank)));
+    const n = this.banks.length;
+    [...this.bankKeys.children].forEach((el, i) => {
+      el.setAttribute('aria-pressed', String(i === this.bank));
+      // The arrows stand on the keys they lead to.
+      el.querySelector('kbd')!.textContent = i === (this.bank + 1) % n ? '↓' : i === (this.bank + n - 1) % n ? '↑' : '';
+    });
     LOOK_KEYS.forEach((code, k) => {
       const p = this.bankPads[this.bank][k];
       if (p) this.byKey.set(code, p);
@@ -204,6 +216,7 @@ export class HandRoom implements Room {
     this.alone = yes;
     this.show.hand.setAlone(yes);
     this.show.world.fx.auto = !yes;
+    this.play.dawn();
     this.render();
   }
   /** Put the few things that move about where this screen has room for them. */
@@ -212,7 +225,7 @@ export class HandRoom implements Room {
     if (shape === this.shape) return;
     this.shape = this.body.dataset.shape = shape;
     if (shape === 'wide') {
-      this.tools.replaceChildren(this.bTake, h('span', { class: 'by', 'aria-hidden': 'true' }, 'By itself'), this.either);
+      this.tools.replaceChildren(this.bTake, h('span', { class: 'by', 'aria-hidden': 'true' }, 'Runs by itself'), this.either);
       this.master.append(this.bOff);
       this.tabBar.remove();
       return;
@@ -244,9 +257,9 @@ export class HandRoom implements Room {
     body.addEventListener('pointerdown', (e) => {
       const q = padAt(e);
       if (!q || e.button) return;
+      play.press(q.p.item, `p${e.pointerId}`, q.p.flash, e.timeStamp);
       q.el.setPointerCapture(e.pointerId);
       if (e.pointerType === 'touch') navigator.vibrate?.(8);
-      play.press(q.p.item, `p${e.pointerId}`, q.p.flash, e.timeStamp);
     });
     window.addEventListener('pointerup', (e) => play.release(`p${e.pointerId}`, false, e.timeStamp));
     window.addEventListener('pointercancel', (e) => play.release(`p${e.pointerId}`, true, e.timeStamp));
@@ -266,14 +279,26 @@ export class HandRoom implements Room {
   key(e: KeyboardEvent, down: boolean): boolean {
     const code = plain(e.code);
     if (!down) return this.play.release(code, false, e.timeStamp);
+    // The key that has opened this room is not meant for the desk.
+    if (e.timeStamp < this.since) return true;
     // While the command key is held, a Mac does not tell when other keys are let go.
     if (e.key === 'Meta') this.play.letGo();
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const t = e.target as HTMLElement;
+    const t = e.target instanceof Element ? e.target : document.body;
     if (this.fader.el.contains(t) && this.fader.key(code)) return true;
-    const focused = code === 'Enter' || code === 'Space' ? this.padOf.get(t.closest?.('.hk') ?? this.body) : undefined;
+    const among = t.closest('[role="radio"], [role="tab"]');
+    if (among && code.startsWith('Arrow')) {
+      const all = [...among.parentElement!.children] as HTMLElement[];
+      const to = all[(all.indexOf(among as HTMLElement) + (code === 'ArrowRight' || code === 'ArrowDown' ? 1 : -1) + all.length) % all.length];
+      to.click();
+      to.focus();
+      return true;
+    }
+    const focused = code === 'Enter' || code === 'Space' ? this.padOf.get(t.closest('.hk') ?? this.body) : undefined;
     const pad = focused ?? this.byKey.get(code);
     if (pad) {
+      // Somebody has a keyboard after all: show them its letters.
+      this.body.classList.add('typed');
       if (!e.repeat && !pad.el.disabled) this.play.press(pad.item, code, pad.flash, e.timeStamp);
       return true;
     }
@@ -312,8 +337,9 @@ export class HandRoom implements Room {
       const { row, what, shelf } = p.item;
       const down = play.isDown(p.item, p.flash);
       const lamp: Lamp = { on: down, down, waits: false, self: false };
-      if (shelf === 'Flashes') lamp.on = show.hand.on.some((w) => w === what);
-      else if (row !== 'fx' && !p.flash) {
+      if (row === 'fx') lamp.on = down || play.burns(p.item);
+      else if (shelf === 'Flashes') lamp.on = show.hand.on.some((w) => w === what);
+      else if (!p.flash) {
         const r = rack[row as 'look' | 'tint' | 'flash'];
         lamp.on = r.on.includes(what);
         lamp.waits = r.waits(what);

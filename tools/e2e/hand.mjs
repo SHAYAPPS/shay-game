@@ -18,8 +18,10 @@ async function desk(options) {
     const trigger = fx.trigger.bind(fx);
     window.shots = [];
     fx.trigger = (kind, ...more) => (window.shots.push([kind, window.headliner.sig.beat]), trigger(kind, ...more));
-    void window.studio.open('hand');
   });
+  // K opens it, and is a laser once it is open.
+  if (options.touch) await app(() => void window.studio.open('hand'));
+  else await page.keyboard.press('k', { delay: 60 });
   await until('the desk opens', () => window.studio.name === 'hand' && document.querySelectorAll('.bank:not([hidden]) .hk[data-what]').length === 10 && !document.getElementById('studio').getAnimations().length);
   const on = () => app(() => {
     const { hand } = window.headliner;
@@ -43,12 +45,26 @@ async function computer() {
   const pad = (what) => `.bank:not([hidden]) .hk[data-what="${what}"]`;
 
   // ------------------------------------------------------------ nothing by itself
-  same('nothing is on at the start', await on(), { look: null, tint: null, flash: [], wall: null });
+  same('nothing is on at the start, not even what the key that opened it stands for', await on(), { look: null, tint: null, flash: [], wall: null });
   await until('and the stage is dark but for the screens', () => window.headliner.world.runner.cue?.look.name === 'Only screens');
   ok('no lamp is lit on a pad', await app(() => !document.querySelector('.bank .on, .lasers .on, .flashes .on, .swatch.on')));
   const [a, b, c] = await looks();
   const all = await app(() => new Set([...document.querySelectorAll('.bank .hk[data-what]')].map((e) => e.dataset.what)).size);
   same('all 28 looks are on the banks', all, 28);
+
+  // Both rooms are on one page. In the finished build all styles are in one sheet, so there this finds nothing.
+  same('no styles of the other rooms reach the desk', await app(() => {
+    const mine = [...document.querySelectorAll('.hand, .hand *, .hand-tools *')];
+    const out = [];
+    const walk = (rules) => {
+      for (const r of rules) {
+        if (r.selectorText?.includes('.') && mine.some((e) => e.matches(r.selectorText))) out.push(r.selectorText);
+        if (r.cssRules?.length) walk(r.cssRules);
+      }
+    };
+    for (const s of document.styleSheets) if (/\/(plan|tour)\//.test(s.ownerNode.dataset.viteDevId ?? '')) walk(s.cssRules);
+    return out;
+  }), []);
 
   // ------------------------------------------------------------ mouse
   await over(pad(a));
@@ -73,6 +89,22 @@ async function computer() {
   await mouse.up();
   same('pressed again it goes off', (await on()).look, null);
   ok('the keyboard is not stuck on a pad', await app(() => !document.activeElement?.closest?.('.hand')));
+
+  // ------------------------------------------------------------ without a mouse
+  await page.focus(pad(a));
+  await tap('Enter');
+  same('Enter presses the pad with the focus', (await on()).look, a);
+  await tap('Space');
+  ok('so does Space, and the music goes on', (await on()).look === null && (await app(() => window.headliner.phase === 'playing')));
+  await app((s) => document.querySelector(s).click(), pad(b));
+  same('and a screen reader', (await on()).look, b);
+  await app((s) => (document.querySelector(s).click(), document.activeElement.blur()), pad(b));
+  await page.focus('#hand-nothing');
+  await tap('ArrowRight');
+  ok('arrows move inside a switch', await app(() => document.activeElement.id === 'hand-show' && !window.headliner.hand.alone));
+  await tap('ArrowLeft');
+  ok('and back', await app(() => window.headliner.hand.alone && (document.activeElement.blur(), true)));
+  ok('every key has a name', await app(() => [...document.querySelectorAll('.hand button, .hand-tools button')].every((b) => (b.getAttribute('aria-label') ?? b.textContent).trim())));
 
   // ------------------------------------------------------------ keys
   await tap('q');
@@ -104,8 +136,14 @@ async function computer() {
   same('colours can be held as well', (await on()).tint, 'Acid');
   await keyboard.up('v');
   same('and come back', (await on()).tint, 'Inferno');
+  // One set of colours for every automatic show, from the settings, must not cover what is pressed.
+  await app(() => window.headliner.set('colours', 'Emerald'));
+  await pause(120);
+  same('they win over the colours of the evening', await app(() => window.headliner.world.runner.pal.name), 'Inferno');
   await page.click('#tint-song');
   same('from the song', (await on()).tint, null);
+  await until('which is where the colours of the evening count', () => window.headliner.world.runner.pal.name === 'Emerald');
+  await app(() => window.headliner.set('colours', 'auto'));
 
   // ------------------------------------------------------------ lasers
   await tap('a');
@@ -144,9 +182,12 @@ async function computer() {
   same('late key releases change nothing', await on(), left);
 
   // ------------------------------------------------------------ fire
+  const lamp = (what) => app((what) => document.querySelector(`.fires [data-what="${what}"]`).classList.contains('on'), what);
   await app(() => (window.shots.length = 0));
   await tap('6');
-  await pause(700);
+  ok('the lamp of the flames burns with them', await lamp('flame'));
+  await pause(800);
+  ok('and goes out with them', !(await lamp('flame')));
   same('one press, one row of flames', await app(() => window.shots.map((s) => s[0])), ['flame']);
   await app(() => (window.shots.length = 0));
   await keyboard.down('6');
@@ -165,8 +206,8 @@ async function computer() {
 
   // ------------------------------------------------------------ screens
   await tap('Slash');
-  await until('forty pictures', () => document.querySelector('.gallery:popover-open')?.querySelectorAll('.shot').length === 40);
-  await page.click('.shot[data-what="ocean"]');
+  await until('forty pictures', () => document.querySelector('.gallery:popover-open')?.querySelectorAll('.tile').length === 40);
+  await page.click('.tile[data-what="ocean"]');
   same('one of them is on the screens', (await on()).wall, 'ocean');
   ok('and the pictures are out of the way', await app(() => !document.querySelector('.gallery:popover-open')));
   await tap('Period');
@@ -177,6 +218,9 @@ async function computer() {
   await until('own words are on the screens', () => window.headliner.world.runner.cue?.say === 'Hello q 1');
   await tap('Comma');
   same('back to automatic', (await on()).wall, null);
+  await tap('Slash');
+  await page.click('.gallery [aria-label="Close the pictures"]');
+  ok('the pictures can be closed without choosing one', await app(() => !document.querySelector('.gallery:popover-open') && window.headliner.hand.names.wall === null));
   await tap('Slash');
   await keyboard.press('Escape');
   ok('escape closes the pictures, not the desk', await app(() => window.studio.name === 'hand' && !document.querySelector('.gallery:popover-open')));
@@ -216,8 +260,9 @@ async function computer() {
   // ------------------------------------------------------------ while the music stands still
   await keyboard.press('Space');
   await until('space pauses', () => window.headliner.phase === 'paused');
+  const sixth = (await looks())[5];
   await tap('y');
-  await until('pads work in the silence', (w) => window.headliner.world.runner.cue?.look.name === w, (await looks())[5]);
+  await until('pads work in the silence', (w) => window.headliner.world.runner.cue?.look.name === w, sixth);
   await tap('Backspace');
   await keyboard.press('Space');
   await until('and it plays again', () => window.headliner.phase === 'playing');
@@ -233,6 +278,10 @@ async function keeping() {
   const id = await app(() => window.headliner.track.id);
   const clips = () => app((id) => window.headliner.shows.get(id)?.clips ?? null, id);
   ok('nothing to keep at first', await app(() => document.getElementById('hand-keep').disabled));
+
+  await keyboard.press('p', { delay: LONG });
+  ok('a first press that is long is explained', await app(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Held down'))));
+  await tap('Backspace');
 
   await seek(20);
   await pause(300);
@@ -253,7 +302,8 @@ async function keeping() {
   await until('it offers to keep what was played', () => !document.getElementById('hand-keep').disabled);
   await page.click('#hand-keep');
   await until('and opens the plan with it', () => window.studio.name === 'plan');
-  let kept = await clips();
+  // What was held at the very beginning is in there too.
+  let kept = (await clips()).filter((c) => c.t > 10);
   const of = (row) => kept.filter((c) => c.row === row).map((c) => c.what);
   same('the looks, one after the other, and once more after the jump', of('look'), [a, b, b]);
   const [l1, l2, l3] = kept.filter((c) => c.row === 'look');
@@ -328,7 +378,29 @@ async function keeping() {
   ok('what was played on the last song is not lost', await app(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('is not kept yet'))));
   await keyboard.press('Escape');
   await until('escape goes back to the show', () => !window.studio.on && window.headliner.over.hand === null && window.headliner.world.fx.auto);
-  await tap('1');
+
+  // ------------------------------------------------------------ in the break between two songs
+  await app(() => { window.headliner.set('gap', 'cheer'); window.studio.go('hand'); });
+  await until('at the desk with another song', () => window.studio.name === 'hand' && document.querySelector('.bank') && window.headliner.phase === 'playing');
+  const old = await app(() => { const h = window.headliner; h.seek(h.duration - 3); return h.track.id; });
+  await pause(300);
+  for (const k of ['e', 'b', 'd']) await tap(k);
+  await until('its last chord', () => window.headliner.phase === 'between', null, 15000);
+  await page.click('#hand-keep');
+  await until('what was played is kept for the song it was played on', (id) => window.headliner.shows.get(id)?.clips.some((c) => c.what === 'tunnel'), old);
+  ok('and the desk stays for the next one', await app((id) => window.studio.name === 'hand' && window.headliner.track.id !== id && !window.headliner.shows.get(window.headliner.track.id), old));
+  await until('which comes on', () => window.headliner.phase === 'playing' && window.headliner.map, null, 30000);
+  await keyboard.press('Escape');
+
+  // ------------------------------------------------------------ changed one's mind after leaving
+  await app(() => window.studio.go('hand'));
+  await until('one last time', () => window.studio.name === 'hand' && document.querySelector('.bank'));
+  for (const k of ['q', 'z', 's']) await tap(k);
+  await pause(700);
+  await app(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await keyboard.press('Escape');
+  await page.click('.toast button');
+  await until('it can still be kept, and runs at once', () => { const h = window.headliner; return h.shows.get(h.track.id)?.clips.some((c) => c.what === 'sheet') && h.ownOn() && h.plan !== h.auto; });
   return it;
 }
 
@@ -366,6 +438,7 @@ async function fingers() {
   await touch('touchCancel', []);
   await until('and nothing gets stuck when the phone interrupts', () => !window.headliner.hand.on.length);
   same('the page has not moved', await app(() => [scrollY, Math.round(visualViewport.scale * 100)]), [0, 100]);
+  ok('somebody who has only ever held is told that a tap stays, somebody who has tapped is not', await app(() => ![...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Held down'))));
   await page.tap('[data-tab="tints"]');
   await page.tap('.tints [data-what="Acid"]');
   same('colours are one tap away', (await on()).tint, 'Acid');
@@ -382,7 +455,7 @@ async function fingers() {
 
 // ================================================================ live sound
 async function live() {
-  const wav = fixture.song('desk.wav', { from: 'afterglow', at: 45, len: 40, codec: ['-ac', '1', '-ar', '48000'] });
+  const wav = fixture.song('desk.wav', { from: 'afterglow', at: 60, len: 40, codec: ['-ac', '1', '-ar', '48000'] });
   const it = await open({ args: [`--use-file-for-fake-audio-capture=${wav}`] });
   const { page, app, until, start, click } = it;
   await start();
@@ -390,7 +463,13 @@ async function live() {
   await pause(300);
   await click('#live-mic');
   await until('the microphone is live', () => window.headliner.source === 'mic');
-  await app(() => void window.studio.open('hand'));
+  await app(() => {
+    const { fx } = window.headliner.world;
+    const trigger = fx.trigger.bind(fx);
+    window.shots = [];
+    fx.trigger = (kind, ...more) => (window.shots.push(kind), trigger(kind, ...more));
+    void window.studio.open('hand');
+  });
   await until('the desk opens for live sound', () => window.studio.name === 'hand' && document.querySelectorAll('.bank:not([hidden]) .hk[data-what]').length === 10);
   await until('music is heard', () => window.headliner.sig.playing, null, 15000);
   await page.keyboard.press('p', { delay: 30 });
@@ -398,6 +477,9 @@ async function live() {
   await until('pads work', () => { const r = window.headliner.world.runner; return r.cue?.look.name === window.headliner.hand.names.look && r.lasers.some((l) => l.kind === 'fan' && l.lv > 0.3); });
   ok('there is nothing to write down', await app(() => document.getElementById('hand-keep').disabled && getComputedStyle(document.querySelector('.keeping')).visibility === 'hidden'));
   await until('the desk says what it hears', () => /BPM|Finding/.test(document.getElementById('hand-ahead').textContent));
+  await until('the drop is felt', () => window.headliner.ear.moment === 'peak', null, 40000);
+  await pause(900);
+  same('and nothing goes off by itself', await app(() => window.shots), []);
   await page.click('#studio-play');
   await until('stop lets go of the microphone', () => window.headliner.source === 'songs');
   return it;

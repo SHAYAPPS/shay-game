@@ -473,7 +473,10 @@ export class Interface {
             case 'KeyK': this.onStudio('hand', null); break;
             case 'Comma': this.toggle('settings'); break;
             case 'KeyR': if (!this.bRec.hidden) void this.film(); break;
-            case 'KeyT': if (show.map) (void show.restage(), this.toast('New take: the same song with a new show')); break;
+            case 'KeyT':
+              if (show.ownOn()) this.toast('Your own show is running for this song.', { label: 'Play the automatic show', run: () => show.useOwn(false) });
+              else if (show.map) (void show.restage(), this.toast('New take: the same song with a new show'));
+              break;
             case 'KeyC': {
               const i = CAMS.findIndex((c) => c[0] === show.settings.camera);
               const [m, name] = CAMS[(i + 1) % CAMS.length];

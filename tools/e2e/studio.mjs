@@ -1,5 +1,5 @@
 // Shows of one's own, without their controls: what is planned is what plays, it is kept, and hands lie on top.
-import { ok, open, same } from './harness.mjs';
+import { fixture, ok, open, same } from './harness.mjs';
 
 /** What lies with the page, shared by every "device" of this test. */
 const place = { shows: {}, writes: 0 };
@@ -110,4 +110,13 @@ await until('and plays when the song comes up', () => window.headliner.world.run
 const writes = place.writes;
 await pause(900);
 same('reading writes nothing', place.writes, writes);
+
+// ---------------------------------------------------------------- a new song
+await it.page.setInputFiles('#song-files', [fixture.song('fresh.mp3', { len: 20, tags: { title: 'Fresh One', artist: 'Nobody' } })]);
+await until('a new song can be planned right away', () => [...document.querySelectorAll('.toast button')].map((b) => b.textContent).join() === 'Play now,Plan the lights');
+await it.page.click('.toast button:has-text("Plan the lights")');
+await until('it is learned, on stage, and waits', () => { const s = window.headliner; return window.studio.name === 'plan' && s.track.title === 'Fresh One' && s.map !== null && s.phase === 'paused' && s.auto !== null; }, null, 45000);
+await it.page.keyboard.press('Escape');
+await app(() => window.headliner.play('demo-afterglow'));
+await until('own shows are marked in the set list', () => /Your own show/.test(document.getElementById('now-facts').textContent) && window.headliner.phase === 'playing');
 await it.finish();

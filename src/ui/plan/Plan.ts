@@ -49,8 +49,9 @@ export class Plan implements Room {
   private quiet = false;
   /** Steps with the arrow keys belong together until something else happens. */
   private walk: { base: Clip[]; now: Clip[]; by: number } | null = null;
-  /** Where a finger holds the song right now. */
+  /** Where a finger holds the song right now, and where it was before. */
   private scrub: number | null = null;
+  private before = 0;
   private sought = 0;
   private painted: unknown = null;
 
@@ -103,8 +104,8 @@ export class Plan implements Room {
       say: (text) => this.say(text),
     });
     this.over = new Overview((t, done) => {
-      this.board.centre(t);
-      this.seek(this.book?.grid.snap(t, 'beat') ?? t, done);
+      if (t !== null) this.board.centre(t);
+      this.seek(t === null ? null : (this.book?.grid.snap(t, 'beat') ?? t), done);
     }, (t) => this.board.centre(t));
     this.board.onView = () => this.over.frame(...this.board.view);
 
@@ -140,6 +141,8 @@ export class Plan implements Room {
   }
   enter() {
     const { show } = this.frame;
+    // Asking for these with :has() would make the browser look at the whole page again whenever a piece moves.
+    document.body.classList.add('plan-open');
     this.measure();
     if (!this.book || this.book.id !== show.track!.id || this.book.map !== show.map) this.book = new Book(show, () => this.draw());
     const { book } = this;
@@ -160,6 +163,7 @@ export class Plan implements Room {
     this.letGo();
     this.pick([]);
     this.book?.close();
+    document.body.classList.remove('plan-open', 'plan-chosen');
   }
   letGo() {
     this.hands.cancel();
@@ -203,7 +207,10 @@ export class Plan implements Room {
     this.board.render(this.picked);
     if (!this.hands.busy && !this.carry.busy) this.board.sort();
     this.clip.show(book.clips.filter((c) => this.picked.has(c.id)), book.grid);
-    this.body.classList.toggle('chosen', this.picked.size > 0);
+    document.body.classList.toggle('plan-chosen', this.picked.size > 0);
+    this.over.set(book.map, this.frame.show.plan, book.clips);
+    // The rest does not change while something is in the hand.
+    if (this.hands.busy || this.carry.busy) return;
     this.offer.hidden = book.begun;
     this.bUndo.disabled = !book.canUndo;
     this.bRedo.disabled = !book.canRedo;
@@ -212,7 +219,6 @@ export class Plan implements Room {
     this.bAll.hidden = !n;
     if (n) this.bAll.replaceChildren(`Use all ${n}`, h('span', { class: 'ideas' }, n === 1 ? ' idea' : ' ideas'));
     this.note.hidden = !book.off;
-    this.over.set(book.map, this.frame.show.plan, book.clips);
   }
   /** Tell what has happened to many things at once, for as long as it can be undone in one step. */
   private tell(text: string) {
@@ -249,10 +255,14 @@ export class Plan implements Room {
   }
 
   // ------------------------------------------------------------------ the song
-  private seek(t: number, done: boolean) {
+  private seek(t: number | null, done: boolean) {
     const { show } = this.frame;
     const now = performance.now();
+    if (this.scrub === null) this.before = show.position;
+    const held = this.scrub !== null;
     this.scrub = done ? null : t;
+    // Called off: while the music waits the stage has gone along, and goes back.
+    if (t === null) return void (held && show.phase !== 'playing' && show.seek(this.before));
     // While it plays the music jumps only once, when the finger lets go.
     if (!done && (show.phase === 'playing' || now - this.sought < 90)) return;
     this.sought = now;

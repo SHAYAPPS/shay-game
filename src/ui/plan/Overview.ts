@@ -42,7 +42,7 @@ export class Overview {
   /** A pointer is down: it moves the song, or only the window with this offset. */
   private grab: { off: number | null; far: number; x: number } | null = null;
 
-  constructor(private readonly go: (t: number, done: boolean) => void, private readonly look: (t: number) => void) {
+  constructor(private readonly go: (t: number | null, done: boolean) => void, private readonly look: (t: number) => void) {
     this.el = h('div', { class: 'plan-over', 'aria-hidden': 'true' }, this.canvas, this.pane, this.line);
     const { el } = this;
     const time = (e: PointerEvent) => {
@@ -68,7 +68,7 @@ export class Overview {
     const up = (e: PointerEvent) => {
       const g = this.grab;
       this.grab = null;
-      if (g && e.type === 'pointerup' && (g.off === null || g.far <= 3)) this.go(time(e), true);
+      if (g && (g.off === null || g.far <= 3)) this.go(e.type === 'pointerup' ? time(e) : null, true);
     };
     el.addEventListener('pointerup', up);
     el.addEventListener('pointercancel', up);

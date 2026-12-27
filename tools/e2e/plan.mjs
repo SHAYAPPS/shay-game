@@ -214,6 +214,7 @@ async function crew() {
   await click('#word-plan');
   const { plan, at, card, piece, tab, drag, view } = await planning(it);
   /** To a bar, and wait until the view has come to rest there. */
+  ok('the camera belongs to the header here', await app(() => document.getElementById('studio-camera').offsetWidth > 0));
   const go = async (bar) => {
     await app((b) => window.headliner.seek(window.t.time(b)), bar);
     await pause(60);
@@ -317,6 +318,18 @@ async function crew() {
   await page.keyboard.press('Space');
   await until('space pauses', () => window.headliner.phase === 'paused');
 
+  const stood = await app(() => window.headliner.position);
+  const ruler = await app(() => { const r = document.querySelector('.plan-ruler').getBoundingClientRect(); const { board } = window.studio.room; return { x: board.scroll.getBoundingClientRect().left + board.w * 0.8, y: r.top + 26 }; });
+  await page.mouse.move(ruler.x, ruler.y);
+  await page.mouse.down();
+  await page.mouse.move(ruler.x - 120, ruler.y, { steps: 5 });
+  await pause(150);
+  const pulled = await app(() => window.headliner.position);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await pause(80);
+  ok('the playhead can be pulled along the ruler, and escape puts it back', Math.abs(pulled - stood) > 1 && (await app((t) => Math.abs(window.headliner.position - t) < 0.05 && Math.abs(window.studio.room.board.t - t) < 0.05, stood)));
+
   // -------------------------------------------------------------- the automatic show, and another song
   const menu = async (label) => { await page.click('#plan-more'); await page.click(`.menu button >> text="${label}"`); };
   await menu('Play the automatic show');
@@ -372,6 +385,7 @@ async function phone() {
 
   await page.tap('.start:not(.main)');
   await until('starting empty by touch', () => document.querySelector('.plan-offer').hidden);
+  ok('the camera has moved into the menu', await app(() => document.getElementById('studio-camera').offsetWidth === 0));
   ok('the panel leaves the larger part of an upright phone to the stage', await app(() => document.getElementById('studio').offsetHeight / innerHeight <= 0.605 && document.documentElement.scrollWidth <= innerWidth));
   await app(() => { window.headliner.seek(window.t.time(41)); });
   await until('the view goes along when the song jumps', () => { const b = window.studio.room.board; const x = window.t.x(41); return x > b.scroll.getBoundingClientRect().left && x < innerWidth; });

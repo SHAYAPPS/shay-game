@@ -1,19 +1,19 @@
 /** Which picture lies where on the sheets in public/pics. Written by tools/pictures.mjs. */
 export const SHEETS: Partial<Record<string, { file: string; cols: number; rows: number; names: string[] }>> = {
   "look": {
-    "file": "look-dd15a6.webp",
+    "file": "look-9bf43c.webp",
     "cols": 7,
     "rows": 4,
     "names": ["Supernova", "Sweepers", "Machine gun", "Vortex", "Pistons", "Crossfire", "Cathedral", "Equaliser", "Anthem", "Golden hour", "Big wave", "Converge", "Rise", "Shutter", "Pulse", "Columns", "Spot dance", "Cross light", "Chaser", "Moonlight", "Halo", "Mirror ball", "Liquid sky", "Aurora", "Only screens", "Searchlights", "Reveal", "Farewell"]
   },
   "fx": {
-    "file": "fx-d26265.webp",
+    "file": "fx-9999ec.webp",
     "cols": 7,
     "rows": 3,
     "names": ["strobe", "blind", "white", "black", "fan", "sheet", "tunnel", "grid", "scan", "burst", "cage", "wave", "flame", "fireball", "co2", "spark", "waterfall", "confetti", "streamer", "firework", "comet"]
   },
   "moment": {
-    "file": "moment-437145.webp",
+    "file": "moment-611bf7.webp",
     "cols": 4,
     "rows": 4,
     "names": ["drop", "ice", "techno", "fire", "lasers", "white", "sing", "party", "finale", "build", "breath", "drive", "phones", "north", "open", "bye"]

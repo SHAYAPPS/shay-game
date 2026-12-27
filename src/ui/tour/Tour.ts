@@ -362,7 +362,7 @@ export class Tour {
     openMenu(this.bMore, [
       { label: 'Settings', run: () => this.ui.openSettings() },
       ...(document.fullscreenEnabled ? [{ label: document.fullscreenElement ? 'Leave full screen' : 'Full screen', run: () => this.ui.fullscreen() }] : []),
-      { label: 'Just watch a show', note: 'Your tour waits here', run: () => void this.leave() },
+      { label: 'Free show', note: 'Your tour waits here', run: () => void this.leave() },
       null,
       { label: 'Start a new tour', run: () => this.again() },
     ], 'More');

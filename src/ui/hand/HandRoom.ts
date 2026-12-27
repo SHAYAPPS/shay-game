@@ -69,8 +69,8 @@ export class HandRoom implements Room {
   private auto: ShowPlan | null = null;
   private track: Track | null = null;
   private slow = 0;
-  /** What the show underneath is using: a look, colours. */
-  private self = { look: '', tint: '' };
+  /** What the show underneath is using, a look and colours, and how fast everything moves. */
+  private self = { look: '', tint: '', pace: 1 };
 
   constructor(private readonly frame: Frame) {
     const { show } = frame;
@@ -79,7 +79,7 @@ export class HandRoom implements Room {
     this.strip = new Strip(show, this.takes, (r) => void this.keep(r));
     this.walls = new Walls(show, this.play);
 
-    const flashes = FLASH_KEYS.map(([code, what]) => this.pad(new Pad(itemOf('flash', what)!, { code, flash: true, name: what === 'fan' ? 'Lasers' : undefined }), code));
+    const flashes = FLASH_KEYS.map(([code, what]) => this.pad(new Pad(itemOf('flash', what)!, { code, flash: true, name: what === 'fan' ? 'Laser flash' : undefined }), code));
     const fires = FIRE_KEYS.map(([code, what]) => this.pad(new Pad(itemOf('fx', what)!, { code }), code));
     const lasers = ITEMS.filter((i) => i.shelf === 'Lasers').map((i, k) => this.pad(new Pad(i, { code: LASER_KEYS[k], face: 'picture' }), LASER_KEYS[k]));
     const tints = ITEMS.filter((i) => i.row === 'tint').map((i, k) => this.pad(new Pad(i, { code: TINT_KEYS[k], face: 'swatch' }), TINT_KEYS[k]));
@@ -160,9 +160,9 @@ export class HandRoom implements Room {
     const name = quoted(r.track.title);
     let lay = false;
     if (show.shows.get(r.track.id)) {
-      const way = await choose(`You already have a show for ${name}`, 'What should happen with it?', [
-        ['lay', 'Put this on top', 'It changes only where you have played'],
-        ['new', 'Start again with this', 'What you had planned before is gone'],
+      const way = await choose(`You already have a show for ${name}`, 'What should happen with what you have just played?', [
+        ['lay', 'Add to my show', 'It changes only where you have played'],
+        ['new', 'Replace my show', 'What you had planned before is gone'],
       ]);
       if (!way) return;
       lay = way === 'lay';
@@ -378,9 +378,16 @@ export class HandRoom implements Room {
     const { runner } = show.world;
     const look = this.alone || !runner.cue ? '' : runner.cue.look.name;
     const tint = runner.pal.name;
-    if (look !== this.self.look || tint !== this.self.tint) {
-      this.self = { look, tint };
+    const { pace, level, alone } = show.hand;
+    if (look !== this.self.look || tint !== this.self.tint || pace !== this.self.pace) {
+      this.self = { look, tint, pace };
       this.paint();
+    }
+    // The other controls show what is true as well.
+    if (level !== this.fader.value) this.fader.value = level;
+    if (alone !== this.alone) {
+      this.alone = alone;
+      this.render();
     }
     this.walls.tick();
   }

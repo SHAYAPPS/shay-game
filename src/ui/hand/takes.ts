@@ -83,6 +83,10 @@ export class Takes {
   off(row: Row, what: string, t: number) {
     if (this.now) (this.now.take.off(row, what, t), this.now.n++);
   }
+  /** Everything that is on ends here. */
+  cut() {
+    if (this.now) (this.now.take.stop(this.time()), this.now.n++);
+  }
   /** A stretch that is over already, like fire that went off again on every beat. */
   stretch(item: Item, t: number, end: number) {
     const r = this.now;

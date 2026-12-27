@@ -45,7 +45,7 @@ export class Inspector {
     this.el = h('section', { class: 'plan-clip', 'aria-label': 'Selected piece', hidden: true },
       h('div', { class: 'who' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Done with this piece', title: 'Done with this piece (Esc)', onclick: () => edit.close() }, icon('close', 20)), h('div', null, this.name, this.where)),
       this.fields,
-      h('div', { class: 'doing' }, this.bSwap, act('Duplicate', 'Duplicate (Ctrl+D)', 'copy', () => edit.duplicate()), act('Delete', 'Delete (Del)', 'bin', () => edit.remove())),
+      h('div', { class: 'doing' }, this.bSwap, act('Duplicate', 'Another one right after it', 'copy', () => edit.duplicate()), act('Delete', 'Take it off (Del)', 'bin', () => edit.remove())),
     );
     // Arrow keys belong to the slider or the list that has the keyboard.
     this.el.addEventListener('keydown', (e) => {

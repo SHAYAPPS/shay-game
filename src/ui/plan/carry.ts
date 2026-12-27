@@ -71,7 +71,19 @@ export class Carry {
       if (going) return;
       going = true;
       clearTimeout(rest);
+      // Also when the mouse is let go outside of the window, that is heard here.
+      if (!touch) card.setPointerCapture(e.pointerId);
+      window.addEventListener('pointerup', after, true);
+      window.addEventListener('pointercancel', after, true);
       this.begin(load, card, touch);
+    };
+    // The click that comes with letting go belongs to the carrying, also when that was called off before.
+    const after = (m: PointerEvent) => {
+      if (m.pointerId !== e.pointerId) return;
+      window.removeEventListener('pointerup', after, true);
+      window.removeEventListener('pointercancel', after, true);
+      this.just = true;
+      setTimeout(() => (this.just = false), 60);
     };
     const rest = touch
       ? window.setTimeout(() => {
@@ -96,8 +108,6 @@ export class Carry {
       if (m.pointerId !== e.pointerId) return;
       stop();
       if (!going || !this.load) return;
-      this.just = true;
-      setTimeout(() => (this.just = false), 60);
       this.x = m.clientX;
       this.y = m.clientY;
       this.end(m.type === 'pointerup');

@@ -68,7 +68,7 @@ export class Board {
   private dirty = true;
   private t = 0;
   private spot = -1;
-  private aria = '';
+  private aria = -1;
   private signs: Sign[] = [];
   private glide: { from: number; to: number; at: number; pps?: [number, number]; keep?: [t: number, px: number] } | null = null;
   /** The colour the stage has at a moment, for the ruler. */
@@ -174,11 +174,17 @@ export class Board {
   }
   /** Another song, or the room has just been opened. */
   open(book: Book, t: number) {
+    const back = book === this.book && this.w > 0;
     this.book = book;
     this.glide = null;
     this.follow = true;
     this.t = t;
     this.spot = -1;
+    // Whoever comes back finds everything as it was.
+    if (back) {
+      this.render();
+      return this.reveal(t);
+    }
     for (const p of [...this.pieces.values(), ...this.ideas.values()]) p.el.remove();
     this.pieces.clear();
     this.ideas.clear();
@@ -469,11 +475,12 @@ export class Board {
     const off = !this.glide && !this.seen && !still;
     if (this.there.hidden === off) this.there.hidden = !off;
     if (off) this.there.classList.toggle('left', t * this.pps < this.x);
-    const said = `${clockText(t)}, ${barText(book.grid, t)}`;
+    // Nobody needs to hear this more than a few times a second.
+    const said = Math.floor(t * 4);
     if (said !== this.aria) {
       this.aria = said;
       this.ruler.setAttribute('aria-valuenow', String(Math.round(t)));
-      this.ruler.setAttribute('aria-valuetext', said);
+      this.ruler.setAttribute('aria-valuetext', `${clockText(t)}, ${barText(book.grid, t)}`);
     }
     if (!this.dirty) return;
     this.dirty = false;

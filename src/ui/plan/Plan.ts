@@ -2,7 +2,7 @@ import './plan.css';
 import { clamp } from '../../core/math';
 import { alone, OWN_TINT, WORDS, type Item } from '../../show/catalogue';
 import { accept } from '../../show/direct';
-import { change, fit, nextId, onAt, put, without, type Clip } from '../../show/own';
+import { change, fit, nextId, onAt, put, without, type Clip, type Grid } from '../../show/own';
 import { h, icon } from '../dom';
 import { CAMS } from '../Interface';
 import { openMenu, type Item as Choice } from '../menu';
@@ -22,6 +22,8 @@ import { barText, spanText, titleOf } from './words';
 /** Settings that are not there any more must not be kept as empty places. */
 const clean = (c: Clip): Clip => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)) as unknown as Clip;
 
+/** The key for shortcuts, as it is called on this machine. */
+const MOD = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 /** A phone held upright; the style sheet asks the same. */
 const UPRIGHT = '(max-width: 599px) and (max-aspect-ratio: 1/1)';
 
@@ -40,8 +42,10 @@ export class Plan implements Room {
   private readonly tryout: Tryout;
   private picked = new Set<number>();
   private hints = true;
-  /** Copied clips. */
-  private stash: Clip[] = [];
+  /** Copied clips, and the song they are from: in another one they keep their beats, not their seconds. */
+  private stash: { list: Clip[]; grid: Grid } | null = null;
+  /** A message that offers to take back the last step. */
+  private said: { gone(): void; about: Clip[] } | null = null;
   /** Steps with the arrow keys belong together until something else happens. */
   private walk: { base: Clip[]; now: Clip[]; by: number } | null = null;
   /** Where a finger holds the song right now. */
@@ -49,8 +53,8 @@ export class Plan implements Room {
   private sought = 0;
   private painted: unknown = null;
 
-  private readonly bUndo = h('button', { type: 'button', class: 'ic', id: 'plan-undo', 'aria-label': 'Undo', title: 'Undo (Ctrl+Z)', onclick: () => this.back() }, tool('undo'));
-  private readonly bRedo = h('button', { type: 'button', class: 'ic', id: 'plan-redo', 'aria-label': 'Redo', title: 'Redo (Ctrl+Shift+Z)', onclick: () => this.forth() }, tool('redo'));
+  private readonly bUndo = h('button', { type: 'button', class: 'ic', id: 'plan-undo', 'aria-label': 'Undo', title: `Undo (${MOD}Z)`, onclick: () => this.back() }, tool('undo'));
+  private readonly bRedo = h('button', { type: 'button', class: 'ic', id: 'plan-redo', 'aria-label': 'Redo', title: `Redo (${MOD}${MOD === '⌘' ? '⇧Z' : 'Y'})`, onclick: () => this.forth() }, tool('redo'));
   private readonly bHints = h('button', { type: 'button', class: 'ic toggle', id: 'plan-hints', 'aria-label': 'Show recommendations', title: 'Show what the crew recommends where nothing is planned', onclick: () => this.hint(!this.hints) }, tool('bulb'));
   private readonly bAll = h('button', { type: 'button', class: 'soft', id: 'plan-all', title: 'Take all recommendations into your show', onclick: () => this.takeAll() });
   private readonly bMore = h('button', { type: 'button', class: 'ic', id: 'plan-more', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', onclick: () => this.menu() }, icon('more'));
@@ -105,6 +109,7 @@ export class Plan implements Room {
 
     this.body = h('div', { class: 'plan' }, this.over.el, this.bar, this.board.el, this.shelf.el, this.clip.el, this.live);
     this.board.el.append(this.offer, this.note);
+    this.hands.turn(this.body);
     // How much of the panel the header takes, so that all of it together is as high as it should be.
     new ResizeObserver(() => this.body.isConnected && this.body.style.setProperty('--head', `${this.body.offsetTop}px`)).observe(this.body);
     this.tools = h('div', { class: 'plan-tools' });
@@ -185,6 +190,10 @@ export class Plan implements Room {
   private draw() {
     const { book } = this;
     if (!book) return;
+    if (this.said && this.said.about !== book.kept) {
+      this.said.gone();
+      this.said = null;
+    }
     for (const id of this.picked) if (!book.clips.some((c) => c.id === id)) this.picked.delete(id);
     this.board.render(this.picked);
     if (!this.hands.busy && !this.carry.busy) this.board.sort();
@@ -199,6 +208,11 @@ export class Plan implements Room {
     if (n) this.bAll.textContent = `Use all ${n}`;
     this.note.hidden = !book.off;
     this.over.set(book.map, this.frame.show.plan, book.clips);
+  }
+  /** Tell what has happened to many things at once, for as long as it can be undone in one step. */
+  private tell(text: string) {
+    const { gone } = this.frame.ui.toast(text, { label: 'Undo', run: () => this.back() });
+    this.said = { gone, about: this.book!.kept };
   }
   private say(text: string) {
     this.live.textContent = this.live.textContent === text ? `${text}.` : text;
@@ -304,7 +318,7 @@ export class Plan implements Room {
     if (!book?.ideas.length) return;
     const n = book.ideas.length;
     book.keep(accept(book.kept, book.ideas));
-    this.frame.ui.toast(`${n} recommendations taken in`, { label: 'Undo', run: () => this.back() });
+    this.tell(`${n} recommendations taken in`);
   }
   private hint(on: boolean) {
     this.hints = on;
@@ -358,18 +372,18 @@ export class Plan implements Room {
     this.say(list.length === 1 ? `${titleOf(list[0])} deleted.` : `${list.length} pieces deleted.`);
     if (at) (next?.isConnected ? next : this.board.ruler).focus({ preventScroll: true });
   }
-  /** Put copies in, the first of them at `t`. */
-  private lay(list: Clip[], t: number) {
+  /** Put copies in, the first of them at `t`. `from` is the song they were copied from. */
+  private lay(list: Clip[], t: number, from: Grid) {
     const { book } = this;
     if (!book || !list.length) return;
     const { grid } = book;
-    const by = grid.beat(t) - grid.beat(Math.min(...list.map((c) => c.t)));
+    const by = grid.beat(t) - from.beat(Math.min(...list.map((c) => c.t)));
     let clips = book.kept;
     const fresh: number[] = [];
     for (const c of list) {
-      const bang = c.end - c.t < grid.beatLen * 1.5;
-      const at = grid.time(grid.beat(c.t) + by);
-      const end = Math.min(grid.map.duration, bang ? at + c.end - c.t : grid.time(grid.beat(c.end) + by));
+      const bang = c.end - c.t < from.beatLen * 1.5;
+      const at = grid.time(from.beat(c.t) + by);
+      const end = Math.min(grid.map.duration, bang ? at + c.end - c.t : grid.time(from.beat(c.end) + by));
       if (end - at < 0.05) continue;
       const id = nextId(clips);
       clips = put(clips, { ...c, id, t: at, end });
@@ -392,14 +406,15 @@ export class Plan implements Room {
     const long = grid.beat(Math.max(...list.map((c) => c.end))) - a;
     // One bang comes again on the next bar, anything longer right after itself.
     const by = long < grid.map.meter * 0.9 && list.every((c) => !alone(c.row)) ? grid.map.meter : Math.max(1, Math.round(long));
-    this.lay(list, grid.time(a + by));
+    this.lay(list, grid.time(a + by), grid);
   }
   private copy() {
-    this.stash = this.chosen;
-    this.say(this.stash.length === 1 ? `${titleOf(this.stash[0])} copied.` : `${this.stash.length} pieces copied.`);
+    const list = this.chosen;
+    this.stash = { list, grid: this.book!.grid };
+    this.say(list.length === 1 ? `${titleOf(list[0])} copied.` : `${list.length} pieces copied.`);
   }
-  /** One step with the arrow keys. Neighbours get back what they gave when it goes back again. */
-  private step(beats: number) {
+  /** One step with the arrow keys. Neighbours get back what they gave when it goes back again. `held`: the key is held down. */
+  private step(beats: number, held: boolean) {
     const { book } = this;
     const list = this.chosen;
     if (!book || !list.length) return;
@@ -414,7 +429,7 @@ export class Plan implements Room {
     this.walk = { base: w.base, now: book.kept, by };
     const c = book.kept.find((q) => q.id === ids[0])!;
     this.board.reveal(c.t, c.end);
-    this.visit(c);
+    if (!held) this.visit(c);
     this.say(barText(grid, c.t));
   }
   private back() {
@@ -440,12 +455,13 @@ export class Plan implements Room {
     if (book.begun && this.hints && book.ideas.length) list.push({ label: 'Use all recommendations', note: `${book.ideas.length} pieces, wherever nothing is planned yet`, run: () => this.takeAll() });
     if (matchMedia(UPRIGHT).matches) list.push({ label: 'Camera', note: 'Where you see the stage from', run: () => this.cameras() });
     list.push({ label: 'New recommendations', note: 'Another design for this song. Your own pieces stay', run: () => void show.restage().then(() => ui.toast('The crew has thought of something new')) });
+    list.push({ label: 'Play the lights by hand', note: 'Press keys while the song plays, and keep it', run: () => this.frame.go('hand') });
     if (book.kept.length) list.push({
       label: 'Clear everything',
       note: 'You can undo this',
       run: () => {
         book.keep([]);
-        ui.toast('Your plan is empty now', { label: 'Undo', run: () => this.back() });
+        this.tell('Your plan is empty now');
       },
     });
     openMenu(this.bMore, list, 'More');
@@ -493,7 +509,7 @@ export class Plan implements Room {
         case 'y': this.forth(); return true;
         case 'c': if (this.picked.size) this.copy(); return this.picked.size > 0;
         case 'x': if (this.picked.size) (this.copy(), this.remove()); return true;
-        case 'v': this.lay(this.stash, this.here); return true;
+        case 'v': if (this.stash) this.lay(this.stash.list, this.here, this.stash.grid); return true;
         case 'd': this.duplicate(); return true;
         case 'a': this.pick(book.kept.map((c) => c.id)); return true;
         default: return false;
@@ -509,7 +525,7 @@ export class Plan implements Room {
       case 'ArrowLeft':
       case 'ArrowRight': {
         const way = e.key === 'ArrowLeft' ? -1 : 1;
-        if (this.picked.size && t !== this.board.ruler) this.step(way * (e.shiftKey ? book.grid.map.meter : 1));
+        if (this.picked.size && t !== this.board.ruler) this.step(way * (e.shiftKey ? book.grid.map.meter : 1), e.repeat);
         else {
           const { grid } = book;
           const { position } = this.frame.show;

@@ -1,5 +1,5 @@
 /* The timeline: a dark board with pieces of tape on it, and a shelf below. The whole panel takes 58% of the height. */
-.plan { --head: 58px; --over: 44px; --ruler: 35px; --names: calc(var(--edge) + 122px); --tabs: 42px; --cards: 112px; --shot: 136px; position: relative; display: grid; grid-template: var(--over) minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "over" "time" "shelf"; height: min(calc(58dvh - var(--head) - env(safe-area-inset-bottom)), 520px); }
+.plan { --head: 58px; --over: 44px; --ruler: 35px; --names: calc(var(--edge) + 122px); --tabs: 42px; --cards: 112px; --shot: 136px; position: relative; display: grid; grid-template: var(--over) minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "over" "time" "shelf"; height: min(calc(58dvh - var(--head) - env(safe-area-inset-bottom)), 520px); }
 .plan-tools { display: flex; align-items: center; gap: 2px; }
 #plan-all { min-height: 40px; padding: 0 14px; white-space: nowrap; }
 .plan .ic.toggle[aria-pressed="true"], .plan-tools .ic.toggle[aria-pressed="true"] { color: #ffe14a; background: none; }
@@ -42,7 +42,6 @@
 .plan-band { position: absolute; border: 1.5px solid var(--ink); background: rgb(246 244 239 / 0.12); border-radius: 2px; pointer-events: none; z-index: 7; }
 .plan-there { position: absolute; right: 8px; top: calc(var(--ruler) + 6px); display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: #111; box-shadow: 0 4px 14px rgb(0 0 0 / 0.6); z-index: 8; }
 .plan-there.left { right: auto; left: calc(var(--names) + 8px); transform: scaleX(-1); }
-.plan-there:hover { background: #fff; }
 /* The automatic show is on: the plan waits. */
 .plan-time.faint .plan-row { opacity: 0.32; }
 
@@ -66,14 +65,14 @@
 /* Lights that come up softly, and a mark for every bang. */
 .piece.eases .tape::after { content: ""; position: absolute; inset: 0 auto 0 0; width: min(var(--step), 60%); background: linear-gradient(90deg, rgb(15 14 14 / 0.75), transparent); pointer-events: none; }
 .piece.many .tape::after { content: ""; position: absolute; inset: auto 0 0; height: 5px; background: radial-gradient(circle at 5px 50%, rgb(20 19 15 / 0.8) 1.7px, transparent 2.2px) 0 0 / var(--step) 100% repeat-x; pointer-events: none; }
-.piece:hover .tape { filter: brightness(1.09); }
 .grip { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; z-index: 1; }
 .grip.a { left: -1px; }
 .grip.b { right: -1px; }
 .piece.slim:not(.sel) .grip { display: none; }
 .piece.sel { z-index: 5; }
 .piece.sel::before { content: ""; position: absolute; inset: -3px; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.6); pointer-events: none; }
-.piece.sel .grip::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: min(16px, 60%); margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); transform: translateY(-50%); }
+.grip::after { content: ""; opacity: 0; position: absolute; left: 50%; top: 50%; width: 3px; height: min(16px, 60%); margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); transform: translateY(-50%); }
+.piece.sel .grip::after { opacity: 1; }
 .piece.sel.slim .grip { width: 12px; }
 .piece.sel.slim .grip.a { left: -13px; }
 .piece.sel.slim .grip.b { right: -13px; }
@@ -82,7 +81,17 @@
 .piece.new .tape { animation: stick 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @keyframes stick { from { transform: scale(1.12) rotate(-1.4deg); filter: brightness(1.7); } }
 body.plan-carrying .piece { pointer-events: none; }
-body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.14s; }
+body:not(.plan-carrying, .plan-moving, .plan-pulling) .piece { transition: top 0.14s, height 0.14s; }
+
+@media (pointer: coarse) {
+  .piece:not(.sel) .grip { display: none; }
+  .piece.sel .grip { width: 24px; }
+  .piece.sel .grip.a { left: -13px; }
+  .piece.sel .grip.b { right: -13px; }
+  .piece.sel.slim .grip.a { left: -25px; }
+  .piece.sel.slim .grip.b { right: -25px; }
+  .piece.sel .grip::after { width: 5px; margin-left: -2.5px; }
+}
 
 /* What the crew would do. */
 .piece.idea { z-index: 1; cursor: pointer; opacity: 0.62; }
@@ -91,19 +100,16 @@ body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.
 .piece.idea[data-row="tint"] .tape::before { content: ""; position: absolute; inset: 0; background: var(--paint); opacity: 0.32; }
 .piece.idea .thumb { opacity: 0.55; clip-path: none; }
 .piece.idea.eases .tape::after { display: none; }
-.piece.idea:hover, .piece.idea:focus-visible { opacity: 1; }
-.piece.idea:hover .tape { filter: none; border-style: solid; }
+.piece.idea:focus-visible { opacity: 1; }
 
 /* ------------------------------------------------------------ how to begin */
 .plan-offer { position: absolute; inset: var(--ruler) 0 0 var(--names); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 340px); align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; background: rgb(15 14 14 / 0.62); z-index: 9; }
 .start { min-width: 0; padding: 15px 20px 16px; border-radius: 6px; background: rgb(58 55 52 / 0.97); text-align: left; box-shadow: 0 10px 34px rgb(0 0 0 / 0.55); transition: background 0.15s, transform 0.1s; }
 .start b { display: block; font: 800 27px/1 var(--display); }
 .start span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.3; color: var(--ink2); }
-.start:hover { background: rgb(76 72 68); }
 .start:active { transform: translateY(1px); }
 .start.main { background: var(--ink); color: #111; }
 .start.main span { color: #444; }
-.start.main:hover { background: #fff; }
 .plan-off { position: absolute; inset: var(--ruler) 0 0 var(--names); display: flex; align-items: center; justify-content: center; gap: 16px; font-weight: 650; pointer-events: none; z-index: 9; }
 .plan-off > * { pointer-events: auto; }
 .plan-off span { padding: 10px 0; text-shadow: 0 1px 6px #000; }
@@ -114,13 +120,11 @@ body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.
 .plan-hint { flex: 0 1 auto; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--ink2); }
 .plan-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 0 0 calc(var(--edge) - 12px); overflow-x: auto; scrollbar-width: none; }
 .plan-tab { flex: none; min-height: 34px; padding: 0 12px; border-radius: 5px; font-weight: 650; font-size: 16px; white-space: nowrap; transition: background 0.15s; }
-.plan-tab:hover { background: var(--press); }
 .plan-tab[aria-selected="true"] { background: var(--ink); color: #111; }
 .plan-tab:focus-visible { outline-offset: -2px; }
 .plan-cards { --side: 0; display: flex; gap: 12px; padding: 2px var(--edge) 9px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x; }
 .card { flex: none; display: flex; flex-direction: column; width: var(--shot); text-align: left; cursor: grab; -webkit-touch-callout: none; touch-action: inherit; }
 .shot { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: #232120; box-shadow: 0 0 0 1px rgb(246 244 239 / 0.1); }
-.card:hover .shot, .card:focus-visible .shot { box-shadow: 0 0 0 2px var(--ink); }
 .card:focus-visible { outline: none; }
 .card:focus-visible .shot { box-shadow: 0 0 0 3px var(--ink); }
 .card b { margin-top: 5px; font: 800 19px/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 1px; }
@@ -178,7 +182,21 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 .plan-ghost.over .shot { opacity: 0.55; scale: 0.62; }
 .plan-ghost.over b { display: none; }
 .plan-ghost.touch { margin: -118px 0 0 -60px; }
-body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving .piece { cursor: grabbing !important; }
+body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving * { cursor: grabbing !important; }
+body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
+
+/* A finger leaves no shadow of itself behind. */
+@media (hover: hover) {
+  .plan-there:hover { background: #fff; }
+  .plan-tab:not([aria-selected="true"]):hover { background: var(--press); }
+  .card:hover .shot { box-shadow: 0 0 0 2px var(--ink); }
+  .start:hover { background: rgb(76 72 68); }
+  .start.main:hover { background: #fff; }
+  .piece:hover .tape { filter: brightness(1.09); }
+  .piece:not(.sel, .slim):hover .grip::after { opacity: 0.7; }
+  .piece.idea:hover { opacity: 1; }
+  .piece.idea:hover .tape { filter: none; border-style: solid; }
+}
 
 /* ------------------------------------------------------------ smaller windows */
 .plan .brief { display: none; }
@@ -235,7 +253,7 @@ body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving .pi
 }
 /* Phones held upright. */
 @media (max-width: 599px) and (max-aspect-ratio: 1/1) {
-  .plan { --over: 32px; --ruler: 27px; --names: 54px; --tabs: 40px; --cards: 94px; --shot: 110px; grid-template: var(--over) 40px minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "over" "bar" "time" "shelf"; height: calc(60dvh - var(--head) - env(safe-area-inset-bottom)); }
+  .plan { --over: 32px; --ruler: 27px; --names: 54px; --tabs: 40px; --cards: 94px; --shot: 110px; grid-template: var(--over) 40px minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "over" "bar" "time" "shelf"; height: calc(60dvh - var(--head) - env(safe-area-inset-bottom)); }
   .plan-over { margin: 0 12px 2px; }
   .plan-bar { grid-area: bar; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 2px; }
   .plan-bar .ic { width: 48px; height: 38px; }
@@ -252,7 +270,7 @@ body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving .pi
   .plan-offer { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); }
 }
 @media (max-width: 599px) and (max-aspect-ratio: 1/1) and (max-height: 720px) {
-  .plan { --ruler: 24px; --cards: 80px; --shot: 92px; grid-template: 38px minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "bar" "time" "shelf"; }
+  .plan { --ruler: 24px; --cards: 80px; --shot: 92px; grid-template: 38px minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "bar" "time" "shelf"; }
   .plan-over { display: none; }
 }
 /* Both of them. */

@@ -135,6 +135,8 @@ export class Shelf {
     if (load) load.show();
     else this.tryout.clear();
     this.hint.textContent = load?.note ?? '';
+    // Without a place for the note beside the tabs it comes as a tooltip.
+    if (card instanceof HTMLElement) card.title = this.side ? (load?.note ?? '') : '';
   }
   /** Whatever is being tried out has been taken away by somebody else. */
   forget() {

@@ -88,7 +88,6 @@ export class Hands {
     };
     el.addEventListener('pointerover', (e) => rest(e.pointerType === 'mouse' && !e.buttons ? (e.target as Element).closest<HTMLElement>('.idea') : null));
     el.addEventListener('pointerleave', () => rest(null));
-    el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     // Safari tells about two fingers on a trackpad in its own way.
     let from = 1;
     el.addEventListener('gesturestart', (e) => (e.preventDefault(), (from = 1)));
@@ -101,6 +100,14 @@ export class Hands {
     });
   }
 
+  /** The wheel moves and zooms the song wherever in the room the mouse is, but not over things that scroll by themselves. */
+  turn(room: HTMLElement) {
+    room.addEventListener('wheel', (e) => {
+      const free = (e.target as Element).closest('.plan-cards, .plan-tabs, .plan-clip');
+      if (!free || e.ctrlKey || e.metaKey) this.wheel(e);
+    }, { passive: false });
+  }
+
   /** Is something in the hand, so that the window should keep still? */
   get busy() {
     return this.act !== null && this.act.is !== 'press';
@@ -111,6 +118,8 @@ export class Hands {
     const book = this.book();
     if (!book || (e.pointerType === 'mouse' && e.button !== 0)) return;
     this.roll = 0;
+    // The first finger of a new touch: whatever was left of an earlier one is long gone.
+    if (e.isPrimary) this.down.clear();
     this.down.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, type: e.pointerType });
     this.free = e.altKey;
     if (this.down.size === 2) return this.pinch();
@@ -136,6 +145,7 @@ export class Hands {
       const drawn = edge === 't' ? c.t : Math.max(c.end, c.t + this.board.piece(id)!.w / this.board.pps);
       this.act = { is: 'stretch', grab: c, edge, off: this.board.timeAt(e.clientX) - drawn, at: c[edge] };
       this.board.held = new Set([id]);
+      document.body.classList.add('plan-pulling');
       return;
     }
     const on = !el ? 'empty' : el.classList.contains('idea') ? 'idea' : 'piece';
@@ -242,7 +252,9 @@ export class Hands {
       case 'stretch': {
         const c = book.clips.find((q) => q.id === act.grab.id);
         book.keep(book.clips);
-        if (c && act.at !== (act.is === 'move' ? act.grab.t : act.grab[act.edge])) this.ask.say(`Now at ${spotText(book.grid, act.is === 'move' ? c.t : c[act.edge])}`);
+        if (!c || act.at === (act.is === 'move' ? act.grab.t : act.grab[act.edge])) break;
+        this.ask.say(`Now at ${spotText(book.grid, act.is === 'move' ? c.t : c[act.edge])}`);
+        if (act.is === 'move') this.ask.tapped(c, c.t);
       }
     }
   }
@@ -253,7 +265,7 @@ export class Hands {
     this.board.held = new Set();
     this.board.point(null);
     this.board.frame(null);
-    document.body.classList.remove('plan-moving');
+    document.body.classList.remove('plan-moving', 'plan-pulling');
   }
   /** Put everything back. Returns whether there was something. */
   cancel(): boolean {
@@ -282,7 +294,8 @@ export class Hands {
     e.preventDefault();
     this.roll = 0;
     const k = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1;
-    if (e.ctrlKey || e.metaKey) this.board.zoom(Math.exp(-clamp(e.deltaY * k, -60, 60) * 0.0075), e.clientX);
+    const r = this.board.scroll.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) this.board.zoom(Math.exp(-clamp(e.deltaY * k, -60, 60) * 0.0075), clamp(e.clientX, r.left, r.right));
     else this.board.pan((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * k);
   }
 

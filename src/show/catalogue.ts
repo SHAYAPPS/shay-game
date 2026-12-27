@@ -112,17 +112,53 @@ const fires: Item[] = [
   fire('comet', 'Comets', 'Glowing trails shoot up', '#ffe28a', 0, { seconds: 0.3, every: 'beat' }),
 ];
 
-const WALL: Record<string, string> = {
-  silk: 'Silk', aurora: 'Northern lights', ocean: 'Ocean', nebula: 'Nebula', dust: 'Dust', contours: 'Contour lines', ribbons: 'Ribbons', smoke: 'Smoke', equaliser: 'Equaliser', rings: 'Rings',
-  stripes: 'Stripes', truchet: 'Maze', halftone: 'Dots', plane: 'Grid floor', bricks: 'Bricks', tunnel: 'Tunnel', kaleido: 'Kaleidoscope', burst: 'Burst', blocks: 'Blocks', terrain: 'Mountains', squares: 'Squares',
-  eye: 'Eye', bolt: 'Lightning', chrome: 'Chrome', lattice: 'Lattice', warp: 'Warp speed', iris: 'Iris', riser: 'Riser', glints: 'Glints', sun: 'Retro sun', rays: 'Rays', triangles: 'Triangles', gold: 'Gold',
-  shells: 'Firework picture', stars: 'Stars', dunes: 'Dunes', palms: 'Palm trees', beasts: 'Animals', mosaic: 'Mosaic', artwork: 'Cover of the song',
+const WALL: Record<string, [name: string, note: string]> = {
+  silk: ['Silk', 'Folds of colour that flow very slowly'],
+  aurora: ['Northern lights', 'Curtains of light in the night sky'],
+  ocean: ['Moonlit sea', 'A full moon over dark, glittering water'],
+  nebula: ['Nebula', 'Clouds of colour between the stars'],
+  dust: ['Bubbles', 'Soft lights that rise like bubbles'],
+  contours: ['Contour lines', 'Like the lines on a map of the mountains'],
+  ribbons: ['Ribbons', 'Fine threads of light that sway'],
+  smoke: ['Smoke', 'Thick, glowing smoke that rolls upwards'],
+  equaliser: ['Equaliser', 'Bars that jump with every sound'],
+  rings: ['Rings', 'A new ring spreads out on every beat'],
+  stripes: ['Stripes', 'Bold stripes that turn on every bar'],
+  truchet: ['Maze', 'Winding paths that keep joining up anew'],
+  halftone: ['Dots', 'Printed dots that swell in waves'],
+  plane: ['Endless hall', 'A flight between a floor and a ceiling of light'],
+  bricks: ['Bricks', 'Other stones light up on every beat'],
+  tunnel: ['Tunnel', 'A fast ride through a round tunnel'],
+  kaleido: ['Kaleidoscope', 'A mirrored star that never looks the same'],
+  burst: ['Burst', 'Comic-book rays that jump twice a beat'],
+  blocks: ['Blocks', 'Big and small blocks that flash twice a beat'],
+  terrain: ['Mountains', 'A night flight over glowing ridges'],
+  squares: ['Squares', 'Frames that turn and fly towards you'],
+  eye: ['Eye', 'It watches, it blinks, and it feels the kick'],
+  bolt: ['Lightning', 'It strikes twice on every beat'],
+  chrome: ['Liquid metal', 'Shiny drops that melt into each other'],
+  lattice: ['Neon tubes', 'Crossing bars of light that slide and turn'],
+  warp: ['Warp speed', 'Stars race past, faster and faster'],
+  iris: ['Closing in', 'Frames that shrink, faster and faster'],
+  riser: ['Rising bars', 'They grow and grow as the part goes on'],
+  glints: ['Sequins', 'Little squares that catch the light'],
+  sun: ['Retro sun', 'An eighties sunset over a neon grid'],
+  rays: ['Sunbeams', 'Wide rays, like on an old circus poster'],
+  triangles: ['Triangles', 'Neon triangles that fly towards you'],
+  gold: ['Glitter rain', 'Glitter pours down in front of wide rays'],
+  shells: ['Screen fireworks', 'For rooms where the real ones are not allowed'],
+  stars: ['Starry sky', 'And now and then a shooting star'],
+  dunes: ['Dunes', 'A desert under a low, bright moon'],
+  palms: ['Palm trees', 'A big sun by the sea, and palms that sway'],
+  beasts: ['Eyes in the dark', 'Animals that blink, and claws on the snare'],
+  mosaic: ['Mosaic', 'Star-shaped tiles that turn with the beat'],
+  artwork: ['Cover of the song', 'The picture that came with the song, if it has one'],
 };
 /** The person's own words on the big screens; what to write is in the clip. */
 export const WORDS = 'words';
 const walls: Item[] = [
   { row: 'wall', what: WORDS, name: 'Your own words', note: 'Write anything on the big screens', shelf: 'Screens', bars: 2, led: '#ffffff' },
-  ...Object.keys(VISUALS).map((what): Item => ({ row: 'wall', what, name: WALL[what] ?? what, note: 'On the big screens', shelf: 'Screens', bars: 8, led: '#8ad4ff' })),
+  ...Object.keys(VISUALS).map((what): Item => ({ row: 'wall', what, name: WALL[what]?.[0] ?? what, note: WALL[what]?.[1] ?? 'On the big screens', shelf: 'Screens', bars: 8, led: '#8ad4ff' })),
 ];
 
 export const ITEMS: Item[] = [...looks, ...tints, ...flashes, ...fires, ...walls];

@@ -1,4 +1,5 @@
 /** Developer page: stage any look at any beat and take stills. Not part of the app. */
+import '@fontsource-variable/sofia-sans-extra-condensed';
 import * as THREE from 'three';
 import { World } from './World';
 import { U } from './render/shared';
@@ -132,8 +133,8 @@ function frame(shot: string, w: number, h: number, opt: any) {
 // ---- a flat view of the LED content on its own: the whole stage, or with `main` only the big wall in the middle
 const flat = new THREE.Scene();
 const flatMat = new THREE.ShaderMaterial({
-  glslVersion: THREE.GLSL3, uniforms: { t: { value: world.screens.rt.texture }, main: { value: 0 } }, vertexShader: 'out vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy,0.,1.); }',
-  fragmentShader: 'precision highp float; in vec2 u; out vec4 o; uniform sampler2D t; uniform float main; void main(){ vec2 q = main > .5 ? (u-.5)*vec2(3.5556,2.) : vec2((u.x-.5)*8.4,(u.y-.5)*2.5-.03); vec3 c = texture(t,vec2(q.x/8.4,(q.y+.03)/2.5)+.5).rgb; c = c/(1.+max(c-.8,0.)); float m = step(abs(q.x),1.8)*step(abs(q.y),1.); float i = floor((abs(q.x)-1.875)/.39); m = max(m, step(0.,i)*step(i,5.5)*step(abs(fract((abs(q.x)-1.875)/.39)-.5),.346)); o = vec4(pow(c*mix(.35,1.,m),vec3(1./2.2)),1.); }',
+  glslVersion: THREE.GLSL3, uniforms: { t: { value: world.screens.rt.texture }, wall: { value: 0 } }, vertexShader: 'out vec2 u; void main(){ u = uv; gl_Position = vec4(position.xy,0.,1.); }',
+  fragmentShader: 'precision highp float; in vec2 u; out vec4 o; uniform sampler2D t; uniform float wall; void main(){ vec2 q = wall > .5 ? (u-.5)*vec2(3.5556,2.) : vec2((u.x-.5)*8.4,(u.y-.5)*2.5-.03); vec3 c = texture(t,vec2(q.x/8.4,(q.y+.03)/2.5)+.5).rgb; c = c/(1.+max(c-.8,0.)); float m = step(abs(q.x),1.8)*step(abs(q.y),1.); float i = floor((abs(q.x)-1.875)/.39); m = max(m, step(0.,i)*step(i,5.5)*step(abs(fract((abs(q.x)-1.875)/.39)-.5),.346)); vec3 f = c*1.05; f = clamp(f*(2.51*f+.03)/(f*(2.43*f+.59)+.14), 0., 1.); o = vec4(pow(wall > .5 ? f : c*mix(.35,1.,m),vec3(1./2.2)),1.); }',
 });
 flat.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flatMat), { frustumCulled: false }));
 /** `v` chooses the variant, `say` writes something over it, `cover` gives the song one of the covers the game draws. */
@@ -145,6 +146,12 @@ flat.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flatMat), {
     const c = document.createElement('canvas');
     c.width = c.height = 512;
     drawCover(c, opt.cover, PALETTES.find((q) => q.name === opt.pal));
+    const g = c.getContext('2d')!;
+    await document.fonts.load("900 200px 'Sofia Sans Extra Condensed Variable'");
+    g.font = "900 176px 'Sofia Sans Extra Condensed Variable'";
+    g.textAlign = 'center';
+    g.fillStyle = '#fff';
+    opt.cover.toUpperCase().split(' ').forEach((q: string, i: number) => g.fillText(q, 256, 190 + i * 148, 450));
     art = new THREE.CanvasTexture(c);
     art.generateMipmaps = true;
     art.minFilter = THREE.LinearMipmapLinearFilter;
@@ -167,7 +174,7 @@ flat.add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), flatMat), {
   }
   world.renderer.setPixelRatio(1); world.renderer.setSize(w, h, false);
   sr.render(world.renderer);
-  flatMat.uniforms.t.value = sr.rt.texture; flatMat.uniforms.main.value = opt.main ? 1 : 0;
+  flatMat.uniforms.t.value = sr.rt.texture; flatMat.uniforms.wall.value = opt.main ? 1 : 0;
   world.renderer.setRenderTarget(null); world.renderer.autoClear = false; world.renderer.render(flat, new THREE.Camera());
   world.renderer.getContext().finish();
   if (art) sr.setSong('', '', null);

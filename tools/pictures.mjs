@@ -21,7 +21,7 @@ const KEPT = join(ROOT, 'node_modules/.cache/pictures');
 const INDEX = join(ROOT, 'src/ui/studio/sheets.ts');
 const CELL = [240, 135];
 /** Pictures side by side on a sheet, and how carefully it is packed. */
-const SHEETS = { look: { cols: 7, q: 0.66 }, fx: { cols: 7, q: 0.66 }, wall: { cols: 7, q: 0.62 }, moment: { cols: 4, q: 0.68 } };
+const SHEETS = { look: { cols: 7, q: 0.48 }, fx: { cols: 7, q: 0.5 }, wall: { cols: 7, q: 0.44 }, moment: { cols: 4, q: 0.5 } };
 
 // ---------------------------------------------------------------- where the camera stands
 const cam = (x, y, z, tx, ty, tz, fov) => ({ pos: [x, y, z], look: [tx, ty, tz], fov });
@@ -31,29 +31,32 @@ const FLOOR = cam(6, 3.2, 12, 0, 17, -50, 58);
 const HANDS = cam(4, 2.2, 8, 0, 11, -34, 56);
 /** Along the edge of the stage, where the fire comes from. */
 const EDGE = cam(-37, 5, -12, 4, 10.5, -40, 44);
-const ARENA = { site: 'arena', kit: 'all' };
+const ARENA = { site: 'arena' };
+/** The theatre shows its lamps best, the cellar its paper. */
+const THEATRE = { site: 'theatre', ...cam(0, 2.6, 11, 0, 5.6, -4, 46) };
+const CLUB = { site: 'club', ...cam(0, 2, 8, 0, 3, -4, 54) };
 const SMALL = [480, 270];
 
 // ---------------------------------------------------------------- what to show
 /** The moment, the angle and the colours in which each look is easiest to recognise. */
 const look = {
   Supernova: { pal: 'Inferno', beat: 16.12, ...FRONT },
-  Sweepers: { pal: 'Ultraviolet', beat: 18.05, rays: 0.15, ...FRONT },
+  Sweepers: { pal: 'Ultraviolet', beat: 18.05, e: 0.8, rays: 0, ...FRONT },
   'Machine gun': { pal: 'Blood moon', beat: 16.1, ...FRONT },
   Vortex: { pal: 'Miami', beat: 16.12, ...FRONT },
   Pistons: { pal: 'Royal', beat: 16.1, ...FRONT },
   Crossfire: { pal: 'Neon noir', beat: 16.12, ...FRONT },
   Cathedral: { pal: 'Arctic', beat: 16.1, ...NEAR },
-  Equaliser: { pal: 'Acid', beat: 16.08, wall: 'equaliser', ...FRONT },
+  Equaliser: { pal: 'Acid', beat: 17.05, rays: 0, wall: 'equaliser', ...cam(0, 8, 20, 0, 18, -50, 40) },
   Anthem: { pal: 'Rose', beat: 18.1, wall: 'rays', ...NEAR },
   'Golden hour': { pal: 'Gold', beat: 16.1, ...FRONT },
-  'Big wave': { pal: 'Lagoon', beat: 17.1, ...FRONT },
-  Converge: { pal: 'Ember', beat: 28.1, p: 0.6, ...FRONT },
-  Rise: { pal: 'Sunset', beat: 28.1, p: 0.5, rays: 0.2, ...FRONT },
+  'Big wave': { pal: 'Lagoon', beat: 20.6, rays: 0.4, wall: 'ribbons', ...FRONT },
+  Converge: { pal: 'Blood moon', beat: 28.1, p: 0.5, wall: 'warp', ...FRONT },
+  Rise: { pal: 'Inferno', beat: 28.1, p: 0.35, rays: 0, wall: 'riser', ...FRONT },
   Shutter: { pal: 'White heat', beat: 28.1, p: 0.6, ...FRONT },
   Pulse: { pal: 'Royal', beat: 16.08, wall: 'rings', ...NEAR },
-  Columns: { pal: 'Emerald', beat: 18.3, wall: 'halftone', ...NEAR },
-  'Spot dance': { pal: 'Miami', beat: 19.1, seed: 2, wall: 'rings', ...NEAR },
+  Columns: { pal: 'Emerald', beat: 18.3, wall: 'contours', ...NEAR },
+  'Spot dance': { pal: 'Miami', beat: 19.1, seed: 2, wall: 'halftone', wallLevel: 0.7, ...NEAR },
   'Cross light': { pal: 'Sunset', beat: 19.3, wall: 'ribbons', ...NEAR },
   Chaser: { pal: 'Toxic', beat: 17.4, wall: 'lattice', wallLevel: 0.6, ...FRONT },
   Moonlight: { pal: 'Deep sea', beat: 22.3, steps: 150, wall: 'ocean', ...FLOOR },
@@ -62,7 +65,7 @@ const look = {
   'Liquid sky': { pal: 'Emerald', beat: 18.3, wall: 'silk', ...FLOOR },
   Aurora: { pal: 'Emerald', beat: 18.3, wall: 'aurora', ...cam(0, 16, 62, 0, 36, -60, 48) },
   'Only screens': { pal: 'Deep sea', beat: 18.3, wall: 'ocean', ...FRONT },
-  Searchlights: { pal: 'White heat', beat: 20.3, wall: 'dust', ...FRONT },
+  Searchlights: { pal: 'White heat', beat: 17.3, wall: 'silk', ...cam(0, 14, 56, 0, 36, -60, 50) },
   Reveal: { pal: 'Midnight', beat: 18.3, p: 0.5, wall: 'nebula', ...FRONT },
   Farewell: { pal: 'Ember', beat: 18.3, p: 0.5, wall: 'silk', ...FRONT },
 };
@@ -73,14 +76,14 @@ const ray = (what, pal, view, o = {}) => ({ light: 'Only screens', on: [what], p
 const fire = (fx, pal, view, o = {}) => ({ light: 'Only screens', fx, pal, beat: 16.1, wallLevel: 0, ...view, ...o });
 const LIT = { on: ['strobe', 'blind'], strobes: 0.5 };
 const fx = {
-  strobe: ray('strobe', 'Deep sea', cam(0, 5, 18, 0, 8, -14, 48), { ...ARENA, strobes: 1, bloom: 4 }),
-  blind: ray('blind', 'Gold', cam(0, 4, 24, 0, 9.5, -14, 46), { ...ARENA, bloom: 5 }),
+  strobe: ray('strobe', 'Deep sea', THEATRE, { haze: 0.15, strobes: 2.5, bloom: 8 }),
+  blind: ray('blind', 'Gold', THEATRE, { haze: 0.2, bloom: 12 }),
   white: { light: 'Cathedral', on: ['white'], pal: 'White heat', beat: 16.1, wallLevel: 0.6, ...FRONT },
   black: ray('black', 'Deep sea', cam(0, 12, 40, 0, 24, -50, 40), { exposure: 2 }),
   fan: ray('fan', 'Acid', FRONT, { beat: 20 }),
   sheet: ray('sheet', 'Deep sea', FLOOR),
   tunnel: ray('tunnel', 'Ultraviolet', FRONT),
-  grid: ray('grid', 'Toxic', FRONT, { beat: 17.3 }),
+  grid: ray('grid', 'Toxic', FRONT, { beat: 17.3, size: SMALL }),
   scan: ray('scan', 'Blood moon', FRONT),
   burst: ray('burst', 'Inferno', FRONT),
   cage: ray('cage', 'Lagoon', cam(0, 3, 17, 0, 17, -4, 62)),
@@ -88,12 +91,12 @@ const fx = {
   flame: fire([['flame', 'all', 1, 0.55, 0, 0.42, 3]], 'Inferno', cam(-35, 4.4, -15, 6, 10, -40, 48)),
   fireball: fire([['fireball', 'all', 1, 0.6, 0, 0.75, 3]], 'Inferno', EDGE),
   co2: fire([['co2', 'all', 1, 1.1, 0, 1.1, 3]], 'Arctic', EDGE, { light: 'Cathedral', wallLevel: 1 }),
-  spark: fire([['spark', 'all', 1, 4, 0, 2, 3]], 'Gold', cam(0, 4.6, -4, 0, 10, -40, 38), { size: SMALL, bloom: 1.6 }),
-  waterfall: fire([['waterfall', 'all', 1, 8, 0, 5, 3]], 'Gold', cam(0, 4.5, 19, 0, 9, -12, 42), { ...ARENA, size: [320, 180], bloom: 2 }),
-  confetti: fire([['confetti', 'all', 1, 3, 0, 3.6, 3], ['confetti', 'all', 1, 3, 0, 2.2, 8], ['confetti', 'all', 1, 3, 0, 5, 12]], 'Miami', HANDS, { ...LIT, wallLevel: 0.15, size: CELL }),
-  streamer: fire([['streamer', 'all', 1, 0.4, 0, 1.3, 3], ['streamer', 'all', 1, 0.4, 0, 0.9, 9], ['streamer', 'all', 1, 0.4, 0, 1.7, 14]], 'Miami', cam(1, 8.4, -53.5, 0, 11, 10, 56), { ...LIT, wallLevel: 0.2, size: [320, 180] }),
+  spark: fire([['spark', 'all', 1, 4, 0, 2, 3]], 'Gold', cam(0, 4.6, -4, 0, 10, -40, 38), { size: SMALL, haze: 0.35, bloom: 3 }),
+  waterfall: fire([['waterfall', 'all', 1, 8, 0, 5, 3]], 'Gold', cam(0, 4.5, 19, 0, 9, -12, 42), { ...ARENA, size: [320, 180], haze: 0.3, bloom: 3 }),
+  confetti: fire([['confetti', 'all', 1, 3, 0, 3.6, 3], ['confetti', 'all', 1, 3, 0, 2.2, 8], ['confetti', 'all', 1, 3, 0, 5, 12]], 'Miami', CLUB, { ...LIT, wallLevel: 0.3, size: SMALL }),
+  streamer: fire([['streamer', 'all', 1, 0.4, 0, 1.3, 3], ['streamer', 'all', 1, 0.4, 0, 0.9, 9], ['streamer', 'all', 1, 0.4, 0, 1.7, 14]], 'Miami', cam(1, 8.4, -53.5, 0, 11, 10, 56), { ...LIT, haze: 0.4, wallLevel: 0.2, size: [320, 180] }),
   firework: fire([['firework', 'all', 1, 0.4, 0, 2.3, 8]], 'Royal', cam(0, 16, 72, 0, 56, -100, 42), { light: 'Searchlights', wallLevel: 1, size: SMALL }),
-  comet: fire([['comet', 'all', 1, 0.3, 0, 0.6, 3]], 'Gold', cam(-37, 5, -10, 4, 18, -40, 54), { size: [320, 180], bloom: 2.4 }),
+  comet: fire([['comet', 'all', 1, 0.3, 0, 0.6, 3], ['comet', 'all', 1, 0.3, 0, 0.45, 6], ['comet', 'all', 1, 0.3, 0, 0.3, 9]], 'Gold', cam(-34, 4, -16, 6, 18, -40, 58), { size: CELL, haze: 0.3, bloom: 3.5 }),
 };
 
 /** Where the parts of the house songs begin that the moments are put into, and how long a bar is there. */
@@ -126,7 +129,24 @@ const during = (id) => {
   return { fn: 'song', args: [song, t, 'x'], o: { moment: id, from: from + 0.001, run: Math.min(5, t), words: false, ...view, ...o } };
 };
 
-const RECIPES = { look: (n) => ({ fn: 'shot', o: { light: n, ...look[n] } }), fx: (n) => ({ fn: 'shot', o: fx[n] ?? {} }), wall: () => null, moment: during };
+/**
+ * The big screens, seen flat: the colours, and a moment at which the picture explains itself. They are taken in the
+ * variant that comes on when somebody chooses a picture by hand.
+ */
+const wall = {
+  words: { fn: 'nebula', pal: 'Deep sea', say: 'YOUR WORDS' },
+  silk: { pal: 'Deep sea' }, aurora: { pal: 'Emerald' }, ocean: { pal: 'Deep sea' }, nebula: { pal: 'Ultraviolet' }, dust: { pal: 'Miami' }, contours: { pal: 'Lagoon' }, ribbons: { pal: 'Miami', time: 104 }, smoke: { pal: 'Sunset' },
+  equaliser: { pal: 'Acid' }, rings: { pal: 'Royal' }, stripes: { pal: 'Toxic' }, truchet: { pal: 'Neon noir' }, halftone: { pal: 'Miami' }, plane: { pal: 'Lagoon' }, bricks: { pal: 'Inferno' }, tunnel: { pal: 'Neon noir' },
+  kaleido: { pal: 'Miami', time: 110 }, burst: { pal: 'Inferno' }, blocks: { pal: 'Royal' }, terrain: { pal: 'Ultraviolet' }, squares: { pal: 'Miami' }, eye: { pal: 'Emerald' }, bolt: { pal: 'Ultraviolet', beat: 43.6 }, chrome: { pal: 'Rose' },
+  lattice: { pal: 'Neon noir' }, warp: { pal: 'Arctic' }, iris: { pal: 'Blood moon' }, riser: { pal: 'Ember' }, glints: { pal: 'Rose' }, sun: { pal: 'Sunset' }, rays: { pal: 'Inferno' }, triangles: { pal: 'Neon noir' }, gold: { pal: 'Gold' },
+  shells: { pal: 'Royal', beat: 43.2 }, stars: { pal: 'Deep sea' }, dunes: { pal: 'Ember' }, palms: { pal: 'Sunset' }, beasts: { pal: 'Acid' }, mosaic: { pal: 'Lagoon' }, artwork: { pal: 'Ultraviolet', cover: 'Neon Avenue' },
+};
+const flat = (name) => {
+  const { fn = name, ...o } = wall[name] ?? {};
+  return { fn: 'visual', args: [fn], o: { main: true, kind: 'verse', v: 7, ...o } };
+};
+
+const RECIPES = { look: (n) => ({ fn: 'shot', o: { light: n, ...look[n] } }), fx: (n) => ({ fn: 'shot', o: fx[n] ?? {} }), wall: flat, moment: during };
 
 // ---------------------------------------------------------------- the camera
 /** Runs in the page: stage something, then make the picture small. Averaged as light, thin beams keep their strength. */

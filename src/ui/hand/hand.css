@@ -80,7 +80,7 @@
 .hand .is-live .tape { visibility: hidden; }
 .hand .keeping { display: grid; align-items: center; justify-items: end; }
 .hand .keeping > * { grid-area: 1 / 1; }
-.hand .hint { font-size: 14px; line-height: 1.25; color: var(--ink2); width: 165px; text-align: right; pointer-events: none; transition: opacity 0.2s; }
+.hand .hint { font-size: 14px; line-height: 1.25; color: var(--ink2); width: 165px; text-align: right; text-wrap: balance; pointer-events: none; transition: opacity 0.2s; }
 .hand .hint.gone { opacity: 0; }
 .hand .keep { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px 0 13px; border-radius: 6px; background: var(--ink); color: #111; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
 .hand .keep b { font: 700 16px/1.05 var(--text); white-space: nowrap; }
@@ -151,7 +151,7 @@
 
 /* Letters of the keyboard are of no use where there is none. */
 @media (pointer: coarse) {
-  .hand .hk kbd { display: none; }
+  .hand:not(.typed) .hk kbd { display: none; }
 }
 @media (max-width: 1240px) {
   .hand { --name: 17px; }
@@ -203,6 +203,7 @@
   & .ahead .next { font-size: 27px; }
   & .keeping { position: absolute; right: 8px; bottom: calc(100% + 8px); }
   & .hint { display: none; }
+  & .keep { background: rgb(14 13 12 / 0.78); color: var(--ink); }
 }
 .hand[data-shape="up"] {
   padding: 0 8px 8px;

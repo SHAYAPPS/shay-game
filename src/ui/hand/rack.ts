@@ -46,18 +46,22 @@ export class Rack {
   press(what: string, by: string, at: number, flash = false) {
     this.fingers.push({ by, what, on: flash || !this.on.includes(what), at, flash });
   }
-  /** @param lost the finger was not lifted: the window went away, or the browser took it for something else */
-  release(by: string, at: number, lost = false): boolean {
+  /**
+   * @param lost the finger was not lifted: the window went away, or the browser took it for something else
+   * @returns what the press has turned out to be, or null when this finger was not on anything here
+   */
+  release(by: string, at: number, lost = false): 'tap' | 'hold' | 'gone' | null {
     const i = this.fingers.findIndex((f) => f.by === by);
-    if (i < 0) return false;
+    if (i < 0) return null;
     const [f] = this.fingers.splice(i, 1);
-    if (lost || f.flash || at - f.at >= HOLD) return true;
+    if (lost || f.flash) return 'gone';
+    if (at - f.at >= HOLD) return 'hold';
     this.stays = this.stays.filter((w) => w !== f.what);
     if (f.on) this.stays.push(f.what);
     this.stays = this.stays.slice(-this.room);
     // The latest press counts: fingers that were there before have been overtaken.
     if (this.room === 1) this.fingers.splice(0, i);
-    return true;
+    return 'tap';
   }
   clear() {
     this.stays = [];

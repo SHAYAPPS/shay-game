@@ -63,7 +63,11 @@ export class Walls {
   /** @returns whether something was open */
   close(): boolean {
     const open = [this.gallery, this.writer].filter((p) => p.matches(':popover-open'));
-    for (const p of open) p.hidePopover();
+    for (const p of open) {
+      // The next key is for the desk again, even if it comes at once.
+      if (p.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+      p.hidePopover();
+    }
     return open.length > 0;
   }
   private open(p: HTMLElement, by: HTMLElement) {
@@ -74,7 +78,9 @@ export class Walls {
     const a = by.getBoundingClientRect();
     const m = p.getBoundingClientRect();
     p.style.left = `${clamp(a.left + a.width / 2 - m.width / 2, 10, Math.max(10, innerWidth - m.width - 10))}px`;
-    p.style.top = `${clamp(a.top - m.height - 10, 10, Math.max(10, innerHeight - m.height - 10))}px`;
+    // Where one types on the screen itself, its keyboard covers the lower half.
+    const high = p === this.writer && matchMedia('(pointer: coarse)').matches;
+    p.style.top = high ? 'calc(10px + env(safe-area-inset-top))' : `${clamp(a.top - m.height - 10, 10, Math.max(10, innerHeight - m.height - 10))}px`;
     (p === this.writer ? this.input : (this.grid.querySelector<HTMLElement>('.on') ?? this.grid.querySelector('button')))?.focus({ preventScroll: true });
   }
   /** Forty pictures are only drawn when somebody wants to see them. */

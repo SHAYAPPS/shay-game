@@ -41,5 +41,5 @@ export function songBank(map: SongMap | null, auto: ShowPlan | null): Bank {
   MIX.forEach(([shelves, many]) => add(any.filter((i) => shelves.includes(i.shelf)), add(asked.filter((i) => shelves.includes(i.shelf)), many)));
   add(asked, TEN);
   add(any, TEN);
-  return { id: 'song', name: 'This song', note: 'A good mix for this song', looks: out.sort((a, b) => place(a) - place(b)) };
+  return { id: 'song', name: map ? 'This song' : 'A mix', note: map ? 'A good mix for this song' : 'A good mix for any music', looks: out.sort((a, b) => place(a) - place(b)) };
 }

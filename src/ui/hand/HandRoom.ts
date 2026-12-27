@@ -93,6 +93,7 @@ export class HandRoom implements Room {
     this.arrange();
     for (const m of [LOW, NARROW]) m.addEventListener('change', () => this.arrange());
     this.play.onChange = () => this.paint();
+    this.play.onHeld = () => frame.ui.toast('Held down, it goes with your finger. Tap it and it stays on.');
     this.hands();
     void readKeyboard(() => {
       for (const p of this.pads) p.print();
@@ -166,7 +167,8 @@ export class HandRoom implements Room {
       if (!way) return;
       lay = way === 'lay';
     }
-    const here = this.on && this.takes.now === r;
+    // Between two songs the next one has been announced already, and the plan would open with that.
+    const here = this.on && this.takes.now === r && show.track === r.track && !!show.map;
     this.takes.keep(r, lay);
     if (here) frame.go('plan');
     else show.useOwn(true, r.track);
@@ -183,7 +185,9 @@ export class HandRoom implements Room {
     // Only the first one changes with the song.
     this.bankPads = [page(this.banks[0]), ...(this.bankPads.length ? this.bankPads.slice(1) : BANKS.map(page))];
     this.looks.replaceChildren(...this.banks.map((b, i) => h('div', { class: 'bank', role: 'group', 'aria-label': b.note, 'data-bank': b.id }, this.bankPads[i].map((p) => this.pad(p)), Array.from({ length: TEN - this.bankPads[i].length }, blank))));
-    if (!this.bankKeys.childElementCount) this.bankKeys.append(...this.banks.map((b, i) => h('button', { type: 'button', class: 'hk plain', 'data-bank': b.id, title: `${b.note} (↑ ↓)`, onclick: () => this.flip(i) }, h('u', { 'aria-hidden': 'true' }), h('b', null, b.name), h('kbd', { 'aria-hidden': 'true' }))));
+    const first = this.bankKeys.firstElementChild?.querySelector('b');
+    if (first) first.textContent = this.banks[0].name;
+    else this.bankKeys.append(...this.banks.map((b, i) => h('button', { type: 'button', class: 'hk plain', 'data-bank': b.id, title: `${b.note} (↑ ↓)`, onclick: () => this.flip(i) }, h('u', { 'aria-hidden': 'true' }), h('b', null, b.name), h('kbd', { 'aria-hidden': 'true' }))));
     this.flip(this.bank);
   }
   private flip(to: number) {
@@ -292,6 +296,8 @@ export class HandRoom implements Room {
     const focused = code === 'Enter' || code === 'Space' ? this.padOf.get(t.closest('.hk') ?? this.body) : undefined;
     const pad = focused ?? this.byKey.get(code);
     if (pad) {
+      // Somebody has a keyboard after all: show them its letters.
+      this.body.classList.add('typed');
       if (!e.repeat && !pad.el.disabled) this.play.press(pad.item, code, pad.flash, e.timeStamp);
       return true;
     }

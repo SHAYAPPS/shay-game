@@ -47,6 +47,9 @@ export class Play {
   wall: { what: string; text?: string } | null = null;
   /** Something on the desk has to look different. */
   onChange: () => void = () => {};
+  /** Somebody has held something down who has never tapped anything: perhaps they expected it to stay. */
+  onHeld: () => void = () => {};
+  private tapped = false;
   private flashes: Flash[] = [];
   private fires: Fire[] = [];
   /** Until when every kind of fire can be seen. */
@@ -80,7 +83,11 @@ export class Play {
       this.flashes = this.flashes.filter((q) => q.end > at);
     }
     if (fire) this.burnt(fire);
-    if (!this.racks.some((r) => r.release(by, at, lost)) && !f && !fire) return false;
+    const press = this.racks.map((r) => r.release(by, at, lost)).find((q) => q);
+    if (!press && !f && !fire) return false;
+    if (press === 'hold' && !this.tapped) this.onHeld();
+    // Told once, or found out.
+    this.tapped ||= press === 'tap' || press === 'hold';
     this.sync(at);
     return true;
   }

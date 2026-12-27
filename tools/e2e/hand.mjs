@@ -237,8 +237,9 @@ async function computer() {
   // ------------------------------------------------------------ while the music stands still
   await keyboard.press('Space');
   await until('space pauses', () => window.headliner.phase === 'paused');
+  const sixth = (await looks())[5];
   await tap('y');
-  await until('pads work in the silence', (w) => window.headliner.world.runner.cue?.look.name === w, (await looks())[5]);
+  await until('pads work in the silence', (w) => window.headliner.world.runner.cue?.look.name === w, sixth);
   await tap('Backspace');
   await keyboard.press('Space');
   await until('and it plays again', () => window.headliner.phase === 'playing');
@@ -254,6 +255,10 @@ async function keeping() {
   const id = await app(() => window.headliner.track.id);
   const clips = () => app((id) => window.headliner.shows.get(id)?.clips ?? null, id);
   ok('nothing to keep at first', await app(() => document.getElementById('hand-keep').disabled));
+
+  await keyboard.press('p', { delay: LONG });
+  ok('a first press that is long is explained', await app(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Held down'))));
+  await tap('Backspace');
 
   await seek(20);
   await pause(300);
@@ -274,7 +279,8 @@ async function keeping() {
   await until('it offers to keep what was played', () => !document.getElementById('hand-keep').disabled);
   await page.click('#hand-keep');
   await until('and opens the plan with it', () => window.studio.name === 'plan');
-  let kept = await clips();
+  // What was held at the very beginning is in there too.
+  let kept = (await clips()).filter((c) => c.t > 10);
   const of = (row) => kept.filter((c) => c.row === row).map((c) => c.what);
   same('the looks, one after the other, and once more after the jump', of('look'), [a, b, b]);
   const [l1, l2, l3] = kept.filter((c) => c.row === 'look');
@@ -350,6 +356,19 @@ async function keeping() {
   await keyboard.press('Escape');
   await until('escape goes back to the show', () => !window.studio.on && window.headliner.over.hand === null && window.headliner.world.fx.auto);
 
+  // ------------------------------------------------------------ in the break between two songs
+  await app(() => { window.headliner.set('gap', 'cheer'); window.studio.go('hand'); });
+  await until('at the desk with another song', () => window.studio.name === 'hand' && document.querySelector('.bank') && window.headliner.phase === 'playing');
+  const old = await app(() => { const h = window.headliner; h.seek(h.duration - 3); return h.track.id; });
+  await pause(300);
+  for (const k of ['e', 'b', 'd']) await tap(k);
+  await until('its last chord', () => window.headliner.phase === 'between', null, 15000);
+  await page.click('#hand-keep');
+  await until('what was played is kept for the song it was played on', (id) => window.headliner.shows.get(id)?.clips.some((c) => c.what === 'tunnel'), old);
+  ok('and the desk stays for the next one', await app((id) => window.studio.name === 'hand' && window.headliner.track.id !== id && !window.headliner.shows.get(window.headliner.track.id), old));
+  await until('which comes on', () => window.headliner.phase === 'playing' && window.headliner.map, null, 30000);
+  await keyboard.press('Escape');
+
   // ------------------------------------------------------------ changed one's mind after leaving
   await app(() => window.studio.go('hand'));
   await until('one last time', () => window.studio.name === 'hand' && document.querySelector('.bank'));
@@ -396,6 +415,7 @@ async function fingers() {
   await touch('touchCancel', []);
   await until('and nothing gets stuck when the phone interrupts', () => !window.headliner.hand.on.length);
   same('the page has not moved', await app(() => [scrollY, Math.round(visualViewport.scale * 100)]), [0, 100]);
+  ok('somebody who has only ever held is told that a tap stays, somebody who has tapped is not', await app(() => ![...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('Held down'))));
   await page.tap('[data-tab="tints"]');
   await page.tap('.tints [data-what="Acid"]');
   same('colours are one tap away', (await on()).tint, 'Acid');

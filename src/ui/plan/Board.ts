@@ -4,6 +4,7 @@ import type { Clip } from '../../show/own';
 import { clockText, h, icon } from '../dom';
 import type { Book } from './book';
 import { tool } from './glyphs';
+import { coarse } from './help';
 import { Piece, spread, type Span } from './piece';
 import { drawRuler, type Sign } from './ruler';
 import { barText, HOLLOW, SHORT } from './words';
@@ -17,7 +18,6 @@ const LANES = 4;
 /** Room after the last note. */
 const TAIL = 14;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const coarse = () => matchMedia('(pointer: coarse)').matches;
 
 interface Track {
   row: Row;
@@ -89,7 +89,7 @@ export class Board {
     for (const r of this.rows) r.el.append(r.hollow);
     this.long.append(this.canvas, this.ruler, ...this.rows.map((r) => r.el), this.line, this.mark, this.band);
     this.scroll.append(this.long);
-    this.el = h('section', { class: 'plan-time', 'aria-label': 'Timeline' },
+    this.el = h('section', { class: 'plan-time', 'aria-label': 'Timeline', 'aria-description': 'The left and right arrows move a selected piece, up and down go to the other rows, Enter opens its settings' },
       h('div', { class: 'plan-side' }, this.corner, ...this.rows.map((r) => r.name)),
       this.scroll,
       this.there,

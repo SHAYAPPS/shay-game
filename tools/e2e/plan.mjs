@@ -229,6 +229,10 @@ async function crew() {
   await page.mouse.move(640, 150);
   await go(41);
   await until('the advice changes with the song', () => document.querySelector('.crew b').textContent === 'The first drop');
+  await page.click('.plan-cards .card >> text=All of our picks');
+  const whole = await plan();
+  ok('one card brings everything the crew would do in this part', whole.length > 8 && whole.includes('Supernova 41-49') && whole.includes('Vortex 49-57') && !(await app(() => [...document.querySelectorAll('.piece.idea')].some((e) => { const c = window.studio.room.board.idea(Number(e.dataset.id)); return c.t > window.t.time(41) + 0.1 && c.end < window.t.time(57) - 0.1; }))), `${whole.length} pieces`);
+  await page.keyboard.press('Control+z');
   const idea = await app(() => { const e = document.querySelector('.plan-row[data-row="look"] .idea[aria-label*="Supernova"]').getBoundingClientRect(); return { x: e.left + 50, y: e.top + e.height / 2 }; });
   await page.mouse.move(idea.x, idea.y);
   await until('resting on a recommendation shows it on stage', () => window.headliner.hand.names.look === 'Supernova');

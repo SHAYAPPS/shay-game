@@ -13,6 +13,7 @@ import { Book } from './book';
 import { Carry, type Load } from './carry';
 import { tool } from './glyphs';
 import { carryTo, Hands, isBang } from './hands';
+import { coarse, MOD, showHelp } from './help';
 import { hexes, Inspector } from './Inspector';
 import { Overview, painter } from './Overview';
 import { Shelf } from './Shelf';
@@ -22,8 +23,6 @@ import { barText, spanText, titleOf } from './words';
 /** Settings that are not there any more must not be kept as empty places. */
 const clean = (c: Clip): Clip => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)) as unknown as Clip;
 
-/** The key for shortcuts, as it is called on this machine. */
-const MOD = /Mac|iP(hone|ad|od)/.test(navigator.platform) ? '⌘' : 'Ctrl+';
 /** A phone held upright; the style sheet asks the same. */
 const UPRIGHT = '(max-width: 599px) and (max-aspect-ratio: 1/1)';
 
@@ -54,7 +53,7 @@ export class Plan implements Room {
   private painted: unknown = null;
 
   private readonly bUndo = h('button', { type: 'button', class: 'ic', id: 'plan-undo', 'aria-label': 'Undo', title: `Undo (${MOD}Z)`, onclick: () => this.back() }, tool('undo'));
-  private readonly bRedo = h('button', { type: 'button', class: 'ic', id: 'plan-redo', 'aria-label': 'Redo', title: `Redo (${MOD}${MOD === '⌘' ? '⇧Z' : 'Y'})`, onclick: () => this.forth() }, tool('redo'));
+  private readonly bRedo = h('button', { type: 'button', class: 'ic', id: 'plan-redo', 'aria-label': 'Redo', title: `Redo (${MOD}Y)`, onclick: () => this.forth() }, tool('redo'));
   private readonly bHints = h('button', { type: 'button', class: 'ic toggle', id: 'plan-hints', 'aria-label': 'Show recommendations', title: 'Show what the crew recommends where nothing is planned', onclick: () => this.hint(!this.hints) }, tool('bulb'));
   private readonly bAll = h('button', { type: 'button', class: 'soft', id: 'plan-all', title: 'Take all recommendations into your show', onclick: () => this.takeAll() });
   private readonly bMore = h('button', { type: 'button', class: 'ic', id: 'plan-more', 'aria-label': 'More', 'aria-haspopup': 'menu', title: 'More', onclick: () => this.menu() }, icon('more'));
@@ -281,7 +280,7 @@ export class Plan implements Room {
     this.say(`${load.name} is now at ${barText(book.grid, first.t).toLowerCase()}.`);
     if (first.what === WORDS || first.what === OWN_TINT) return this.edit(first);
     // Without a mouse nobody has seen it yet.
-    if (matchMedia('(pointer: coarse)').matches) {
+    if (coarse()) {
       load.show();
       setTimeout(() => this.carry.busy || this.tryout.clear(), first.row === 'fx' ? 300 : 1300);
     }
@@ -454,7 +453,7 @@ export class Plan implements Room {
     if (book.begun && this.hints && book.ideas.length) list.push({ label: 'Use all recommendations', note: `${book.ideas.length} pieces, wherever nothing is planned yet`, run: () => this.takeAll() });
     if (matchMedia(UPRIGHT).matches) list.push({ label: 'Camera', note: 'Where you see the stage from', run: () => this.cameras() });
     list.push({ label: 'New recommendations', note: 'Another design for this song. Your own pieces stay', run: () => void show.restage().then(() => ui.toast('The crew has thought of something new')) });
-    list.push({ label: 'Play the lights by hand', note: 'Press keys while the song plays, and keep it', run: () => this.frame.go('hand') });
+    list.push({ label: 'Play the lights by hand', note: 'Start everything yourself while the song plays', run: () => this.frame.go('hand') });
     if (book.kept.length) list.push({
       label: 'Clear everything',
       note: 'You can undo this',
@@ -463,6 +462,7 @@ export class Plan implements Room {
         this.tell('Your plan is empty now');
       },
     });
+    list.push(null, { label: coarse() ? 'What fingers can do' : 'Keys', run: showHelp });
     openMenu(this.bMore, list, 'More');
   }
   /** What can be done with a piece, right where the mouse is. */
@@ -544,6 +544,7 @@ export class Plan implements Room {
         else this.clip.focus();
         return true;
       }
+      case '?': showHelp(); return true;
       case '+':
       case '=': this.board.zoomBy(1.7); return true;
       case '-': this.board.zoomBy(1 / 1.7); return true;

@@ -118,7 +118,7 @@ body:not(.plan-carrying, .plan-moving, .plan-pulling) .piece { transition: top 0
 .plan-shelf { grid-area: shelf; min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--tabs) var(--cards); grid-template-columns: minmax(0, 1fr); height: 100%; }
 .plan-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-width: 0; padding-right: var(--edge); }
 .plan-hint { flex: 0 1 auto; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--ink2); }
-.plan-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 0 0 calc(var(--edge) - 12px); overflow-x: auto; scrollbar-width: none; }
+.plan-tabs { flex: 0 0 auto; max-width: 100%; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 0 0 calc(var(--edge) - 12px); overflow-x: auto; scrollbar-width: none; }
 .plan-tab { flex: none; min-height: 34px; padding: 0 12px; border-radius: 5px; font-weight: 650; font-size: 16px; white-space: nowrap; transition: background 0.15s; }
 .plan-tab[aria-selected="true"] { background: var(--ink); color: #111; }
 .plan-tab:focus-visible { outline-offset: -2px; }
@@ -206,7 +206,7 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .plan-clip .doing .soft { padding: 0 9px; }
 }
 @media (max-width: 900px) {
-  #plan-all { display: none; }
+  #plan-all, .plan-hint { display: none; }
 }
 @media (max-height: 800px) {
   .plan { --over: 35px; --ruler: 33px; --tabs: 37px; --cards: 84px; --shot: 101px; }

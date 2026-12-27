@@ -3,7 +3,7 @@ import type { Pick } from '../../show/direct';
 import { lay, room, type Moment } from '../../show/moments';
 import { make, nextId, put, type Clip } from '../../show/own';
 import { h } from '../dom';
-import { picture, tintPaint } from '../studio/pics';
+import { momentPicture, picture } from '../studio/pics';
 import type { Book } from './book';
 import type { Laid, Load } from './carry';
 import { sign } from './glyphs';
@@ -48,22 +48,16 @@ export function momentLoad(m: Moment, book: Book, tryout: Tryout, t: number, bes
     note: m.note,
     led: m.led,
     rows: [...new Set(inside(m, book, t).map((c) => c.row))],
-    face: () => scene(inside(m, book, t)),
+    face: () => scene(m.id, inside(m, book, t)),
     lay: putIn,
     show: () => tryout.scene(inside(m, book, t), 120),
     ...(best && { best: { t, lay: (clips: Clip[]) => putIn(clips, t) } }),
   };
 }
-/** A picture of several things at once: the lights, a strip of the colours, and the signs of all the rest. */
-function scene(list: Omit<Clip, 'id'>[]): HTMLElement {
-  const look = list.find((c) => c.row === 'look') ?? list.find((c) => c.row === 'wall' && c.what !== WORDS);
-  const tint = list.find((c) => c.row === 'tint');
+/** A picture of a moment, with the signs of what goes off in it. */
+function scene(id: string, list: Omit<Clip, 'id'>[]): HTMLElement {
   const signs = [...new Set(list.filter((c) => c.row === 'flash' || c.row === 'fx').map((c) => c.what))];
-  return h('span', { class: 'scene' },
-    look ? picture(look.row, look.what) : tint ? picture('tint', tint.what, tint.c) : null,
-    tint ? h('i', { class: 'strip', style: { background: tintPaint(tint.what, tint.c) } }) : null,
-    signs.length ? h('span', { class: 'signs' }, signs.slice(0, 5).map((w) => sign(w))) : null,
-  );
+  return h('span', { class: 'scene' }, momentPicture(id), signs.length ? h('span', { class: 'signs' }, signs.slice(0, 5).map((w) => sign(w))) : null);
 }
 
 export const shelfOf = (test: (i: Item) => boolean) => ITEMS.filter(test);

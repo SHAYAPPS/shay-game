@@ -314,6 +314,7 @@ export class Board {
     }
     this.el.classList.toggle('faint', book.off);
     this.arrange();
+    this.dirty = true;
   }
   private lit: ReadonlySet<number> = new Set();
   private match(have: Map<number, Piece>, clips: Clip[], idea: boolean) {
@@ -451,6 +452,7 @@ export class Board {
       if (g.pps) this.set(g.pps[0] * (g.pps[1] / g.pps[0]) ** k, ...g.keep!);
       else this.to(g.from + (g.to - g.from) * k);
       if (g.at >= 1) this.glide = null;
+      this.dirty = true;
     } else if (!still) {
       const px = t * this.pps - this.x;
       if (jumped && !this.seen) {
@@ -475,6 +477,7 @@ export class Board {
     }
     if (!this.dirty) return;
     this.dirty = false;
+    if (!this.glide) for (const list of [this.pieces, this.ideas]) for (const p of list.values()) p.reach(this.x, this.x + this.w);
     const c = this.canvas.getContext('2d')!;
     const k = this.canvas.width / this.w;
     c.setTransform(k, 0, 0, k, 0, 0);

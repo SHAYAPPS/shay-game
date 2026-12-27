@@ -37,7 +37,8 @@ export class Piece {
     if (!was || was.what !== clip.what || was.c !== clip.c) this.dress();
     if (!was || was.what !== clip.what || was.text !== clip.text) this.name.textContent = titleOf(clip);
     if (!was || was.power !== clip.power) this.share.textContent = (clip.power ?? 1) < 0.995 && hasPower(clip) ? `${Math.round(100 * clip.power!)}%` : '';
-    const text = `${titleOf(clip)}, ${spanText(grid, clip)}`;
+    const span = spanText(grid, clip);
+    const text = `${titleOf(clip)}, ${span[0].toLowerCase()}${span.slice(1)}`;
     this.el.setAttribute('aria-label', this.idea ? `Recommended: ${text}. Use it` : text);
     this.el.title = this.idea ? `${text}\nRecommended. Click to use it` : text;
   }
@@ -75,6 +76,11 @@ export class Piece {
     el.classList.toggle('many', step > 0 && shot !== undefined);
     el.classList.toggle('eases', step > 0 && !shot);
     el.style.setProperty('--step', px(step));
+  }
+  /** Only what is in sight can be reached with the tab key, or it would take ages to get past a whole song. */
+  reach(from: number, to: number) {
+    const tab = this.x < to - 8 && this.x + this.w > from + 8 ? 0 : -1;
+    if (this.el.tabIndex !== tab) this.el.tabIndex = tab;
   }
   /** Which strip of its row it lies on. */
   lay(y: number, tall: number) {

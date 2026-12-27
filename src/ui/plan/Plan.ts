@@ -208,7 +208,15 @@ export class Plan implements Room {
   private offerStart() {
     const { book } = this;
     if (!book || book.begun) return;
-    const choice = (name: string, note: string, main: boolean, run: () => void) => h('button', { type: 'button', class: main ? 'start main' : 'start', onclick: run }, h('b', null, name), h('span', null, note));
+    const choice = (name: string, note: string, main: boolean, run: () => void) => h('button', {
+      type: 'button',
+      class: main ? 'start main' : 'start',
+      onclick: (e: MouseEvent) => {
+        run();
+        // Chosen with the keyboard: it goes on at the timeline.
+        if (!e.detail) this.board.ruler.focus({ preventScroll: true });
+      },
+    }, h('b', null, name), h('span', null, note));
     this.offer.replaceChildren(
       choice('Start with the recommended show', 'Everything is laid out. Change what you like', true, () => {
         book.keep(accept([], book.recommended));

@@ -36,7 +36,7 @@ export interface Shelves {
 export class Shelf {
   readonly el: HTMLElement;
   private readonly tabs = h('div', { class: 'plan-tabs', role: 'tablist', 'aria-label': 'Shelf' });
-  private readonly cards = h('div', { class: 'plan-cards', id: 'plan-cards', role: 'tabpanel' });
+  private readonly cards = h('div', { class: 'plan-cards', id: 'plan-cards', role: 'tabpanel', 'aria-description': 'The arrow keys go from card to card, Enter puts one into your show' });
   /** What the thing under the pointer does. */
   private readonly hint = h('p', { class: 'plan-hint', 'aria-hidden': 'true' });
   private readonly buttons = new Map<Tab, HTMLButtonElement>();
@@ -91,7 +91,12 @@ export class Shelf {
       this.advise();
     });
     cards.addEventListener('pointerenter', () => (this.held = true));
-    cards.addEventListener('focusin', (e) => (e.target as Element).matches(':focus-visible') && this.point(card(e)));
+    cards.addEventListener('focusin', (e) => {
+      const c = card(e);
+      if (!c) return;
+      this.stop(c);
+      if (c.matches(':focus-visible')) this.point(c);
+    });
     cards.addEventListener('focusout', () => this.point(null));
     cards.addEventListener('wheel', (e) => {
       if (this.side || e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
@@ -110,6 +115,10 @@ export class Shelf {
       e.stopPropagation();
       all[Math.max(0, Math.min(all.length - 1, to))].focus();
     });
+  }
+  /** The tab key stops at one card only; from there the arrows go to the others. */
+  private stop(at: Element | null) {
+    for (const c of this.cards.querySelectorAll<HTMLElement>('.card')) c.tabIndex = c === at ? 0 : -1;
   }
   private load(card: Element | null) {
     return card ? this.loads.get(card) : undefined;
@@ -160,6 +169,7 @@ export class Shelf {
       if (tab !== 'part') this.full.set(tab, list);
     }
     this.cards.replaceChildren(...list);
+    this.stop(this.cards.querySelector('.card'));
     this.cards.scrollLeft = this.cards.scrollTop = 0;
     this.cards.classList.toggle('advice', tab === 'part');
   }

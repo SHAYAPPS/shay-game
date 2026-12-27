@@ -62,6 +62,10 @@ same('which win over the colours for every automatic show', (await now()).colour
 await app(() => window.headliner.set('colours', 'auto'));
 await app(() => window.headliner.seek(31));
 await until('a planned blackout is dark', () => window.headliner.world.runner.master < 0.1);
+await pause(600);
+ok('and stays dark while the song is paused on it', await app(() => window.headliner.world.runner.master < 0.1));
+await app(() => { const s = window.headliner; s.stage([...window.mine, { id: 7, row: 'flash', what: 'white', t: 36, end: 36.25 }]); window.flashed = 0; const r = s.world.runner; const see = () => { window.flashed = Math.max(window.flashed, r.white); if (s.position === 36.02) requestAnimationFrame(see); }; s.seek(36.02); see(); });
+await until('a short flash passes even then, so the lights with it can be seen', () => window.flashed > 0.5 && window.headliner.world.runner.white < 0.05);
 await app(() => window.headliner.seek(60));
 await until('where nothing is planned only the screens are on', () => window.headliner.world.runner.cue?.look.name === 'Only screens');
 const cue = await app(() => { window.cue = window.headliner.world.runner.cue; window.headliner.stage([...window.mine, { id: 9, row: 'look', what: 'Aurora', t: 100, end: 120 }]); return true; });

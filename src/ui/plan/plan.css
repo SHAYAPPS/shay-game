@@ -1,5 +1,5 @@
 /* The timeline: a dark board with pieces of tape on it, and a shelf below. The whole panel takes 58% of the height. */
-.plan { --head: 58px; --over: 44px; --ruler: 35px; --names: calc(var(--edge) + 122px); --tabs: 42px; --cards: 112px; --shot: 136px; position: relative; display: grid; grid-template: var(--over) minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "over" "time" "shelf"; height: min(calc(58dvh - var(--head) - env(safe-area-inset-bottom)), 520px); }
+.plan { --head: 58px; --over: 44px; --ruler: 35px; --names: calc(var(--edge) + 122px); --tabs: 42px; --cards: 112px; --shot: 136px; position: relative; display: grid; grid-template: var(--over) minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "over" "time" "shelf"; height: min(calc(58dvh - var(--head) - env(safe-area-inset-bottom)), 520px); }
 .plan-tools { display: flex; align-items: center; gap: 2px; }
 #plan-all { min-height: 40px; padding: 0 14px; white-space: nowrap; }
 .plan .ic.toggle[aria-pressed="true"], .plan-tools .ic.toggle[aria-pressed="true"] { color: #ffe14a; background: none; }
@@ -19,14 +19,19 @@
 .plan-side { position: relative; background: #1b1a19; border-right: 1px solid rgb(246 244 239 / 0.14); overflow: hidden; }
 .plan-corner { position: absolute; right: 4px; top: 1px; display: flex; height: calc(var(--ruler) - 2px); }
 .plan-corner .ic { width: 34px; height: 100%; }
-.plan-name { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 8px 1px var(--edge); border-top: 1px solid rgb(246 244 239 / 0.09); font: 700 19px/1 var(--display); color: var(--ink2); white-space: nowrap; transition: top 0.16s, height 0.16s; }
-.plan-name .short { display: none; }
+.plan-name { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 8px 1px var(--edge); border-top: 1px solid rgb(246 244 239 / 0.09); font: 700 19px/1 var(--display); color: var(--ink2); white-space: nowrap; }
+
 .plan-scroll { position: relative; overflow: hidden; touch-action: none; cursor: default; }
 .plan-long { position: relative; height: 100%; min-width: 100%; }
 .plan-lines { position: sticky; left: 0; display: block; pointer-events: none; }
 .plan-ruler { position: absolute; inset: 0 0 auto; height: var(--ruler); cursor: ew-resize; }
 .plan-ruler:focus-visible { outline-offset: -2px; }
-.plan-row { position: absolute; left: 0; right: 0; border-top: 1px solid rgb(246 244 239 / 0.09); transition: top 0.16s, height 0.16s; }
+.plan-row { position: absolute; left: 0; right: 0; border-top: 1px solid rgb(246 244 239 / 0.09); }
+
+.plan-hollow { position: sticky; left: 0; width: fit-content; max-width: 100%; height: 100%; margin: 0; padding: 0 12px; display: flex; align-items: center; font-size: 14px; color: rgb(246 244 239 / 0.42); white-space: nowrap; pointer-events: none; }
+.plan-name, .plan-row { transition: top 0.16s, height 0.16s, background 0.16s, color 0.16s; }
+.plan-name.aim { background: var(--ink); color: #111; }
+.plan-row.aim { background: rgb(246 244 239 / 0.08); }
 
 /* Where the song is. */
 .plan-now { position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); pointer-events: none; z-index: 6; will-change: transform; }
@@ -37,7 +42,6 @@
 .plan-band { position: absolute; border: 1.5px solid var(--ink); background: rgb(246 244 239 / 0.12); border-radius: 2px; pointer-events: none; z-index: 7; }
 .plan-there { position: absolute; right: 8px; top: calc(var(--ruler) + 6px); display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; background: var(--ink); color: #111; box-shadow: 0 4px 14px rgb(0 0 0 / 0.6); z-index: 8; }
 .plan-there.left { right: auto; left: calc(var(--names) + 8px); transform: scaleX(-1); }
-.plan-there:hover { background: #fff; }
 /* The automatic show is on: the plan waits. */
 .plan-time.faint .plan-row { opacity: 0.32; }
 
@@ -45,30 +49,30 @@
 .piece { position: absolute; border-radius: 2px; cursor: grab; z-index: 2; outline-offset: 1px; -webkit-tap-highlight-color: transparent; }
 .tape { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.055) 0 1px, transparent 1px 3px), linear-gradient(rgb(255 255 255 / 0.14), transparent 30%, rgb(0 0 0 / 0.13)), var(--led); color: #14130f; clip-path: polygon(1px 0, 3px 17%, 0 34%, 2.5px 52%, 0.5px 70%, 3px 87%, 1px 100%, calc(100% - 2px) 100%, calc(100% - 0.5px) 84%, calc(100% - 3px) 67%, calc(100% - 0.5px) 48%, calc(100% - 2.5px) 31%, 100% 14%, calc(100% - 2px) 0); }
 .tag { position: sticky; left: 0; display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; height: 100%; padding: 0 8px 0 6px; overflow: hidden; white-space: nowrap; pointer-events: none; }
-.tag b { font: 800 19px/1 var(--display); overflow: hidden; text-overflow: ellipsis; padding-bottom: 1px; }
+.tag b { font: 800 min(19px, calc(var(--tall) * 0.86))/1 var(--display); overflow: hidden; padding-bottom: 1px; }
 .tag small { flex: none; font: 650 12px/1 var(--text); opacity: 0.75; }
 .tag small:empty { display: none; }
 .tag .thumb { flex: none; height: 100%; aspect-ratio: 16 / 9; margin-left: -6px; overflow: hidden; clip-path: polygon(3px 0, 0 17%, 3px 34%, 0 52%, 3px 70%, 0 87%, 3px 100%, 100% 100%, 100% 0); }
-.thumb .pic, .shot .pic, .scene .pic { display: block; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: 50%; }
 .sign { flex: none; height: min(17px, 84%); aspect-ratio: 1; }
 .piece[data-row="tint"] .tape { background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.055) 0 1px, transparent 1px 3px), linear-gradient(rgb(255 255 255 / 0.1), transparent 30%, rgb(0 0 0 / 0.16)), var(--paint); }
-.piece[data-row="tint"] .tag b { padding: 2px 6px 3px; border-radius: 2px; background: rgb(15 14 14 / 0.78); color: var(--ink); font-size: 17px; }
+.piece[data-row="tint"] .tag b { padding: 2px 6px 3px; border-radius: 2px; background: rgb(15 14 14 / 0.78); color: var(--ink); font-size: min(17px, calc(var(--tall) * 0.72)); }
 .piece.short .tag small { display: none; }
 .piece.slim .tag { padding: 0; justify-content: center; width: 100%; }
 .piece.slim .tag :is(b, small) { display: none; }
-.piece.slim .thumb { margin: 0; aspect-ratio: auto; width: 100%; }
+.piece.slim .thumb { margin: 0; clip-path: none; }
+.piece.flat .tag :is(b, small) { display: none; }
 .piece.least { z-index: 3; }
 /* Lights that come up softly, and a mark for every bang. */
 .piece.eases .tape::after { content: ""; position: absolute; inset: 0 auto 0 0; width: min(var(--step), 60%); background: linear-gradient(90deg, rgb(15 14 14 / 0.75), transparent); pointer-events: none; }
 .piece.many .tape::after { content: ""; position: absolute; inset: auto 0 0; height: 5px; background: radial-gradient(circle at 5px 50%, rgb(20 19 15 / 0.8) 1.7px, transparent 2.2px) 0 0 / var(--step) 100% repeat-x; pointer-events: none; }
-.piece:hover .tape { filter: brightness(1.09); }
 .grip { position: absolute; top: 0; bottom: 0; width: 9px; cursor: ew-resize; z-index: 1; }
 .grip.a { left: -1px; }
 .grip.b { right: -1px; }
 .piece.slim:not(.sel) .grip { display: none; }
 .piece.sel { z-index: 5; }
 .piece.sel::before { content: ""; position: absolute; inset: -3px; border: 2px solid var(--ink); border-radius: 4px; box-shadow: 0 2px 10px rgb(0 0 0 / 0.6); pointer-events: none; }
-.piece.sel .grip::after { content: ""; position: absolute; left: 50%; top: 50%; width: 3px; height: min(16px, 60%); margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); transform: translateY(-50%); }
+.grip::after { content: ""; opacity: 0; position: absolute; left: 50%; top: 50%; width: 3px; height: min(16px, 60%); margin-left: -1.5px; border-radius: 2px; background: var(--ink); box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); transform: translateY(-50%); }
+.piece.sel .grip::after { opacity: 1; }
 .piece.sel.slim .grip { width: 12px; }
 .piece.sel.slim .grip.a { left: -13px; }
 .piece.sel.slim .grip.b { right: -13px; }
@@ -76,7 +80,18 @@
 .piece.held .tape { filter: brightness(1.1); }
 .piece.new .tape { animation: stick 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @keyframes stick { from { transform: scale(1.12) rotate(-1.4deg); filter: brightness(1.7); } }
-body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.14s; }
+body.plan-carrying .piece { pointer-events: none; }
+body:not(.plan-carrying, .plan-moving, .plan-pulling) .piece { transition: top 0.14s, height 0.14s; }
+
+@media (pointer: coarse) {
+  .piece:not(.sel) .grip { display: none; }
+  .piece.sel .grip { width: 24px; }
+  .piece.sel .grip.a { left: -13px; }
+  .piece.sel .grip.b { right: -13px; }
+  .piece.sel.slim .grip.a { left: -25px; }
+  .piece.sel.slim .grip.b { right: -25px; }
+  .piece.sel .grip::after { width: 5px; margin-left: -2.5px; }
+}
 
 /* What the crew would do. */
 .piece.idea { z-index: 1; cursor: pointer; opacity: 0.62; }
@@ -85,19 +100,16 @@ body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.
 .piece.idea[data-row="tint"] .tape::before { content: ""; position: absolute; inset: 0; background: var(--paint); opacity: 0.32; }
 .piece.idea .thumb { opacity: 0.55; clip-path: none; }
 .piece.idea.eases .tape::after { display: none; }
-.piece.idea:hover, .piece.idea:focus-visible { opacity: 1; }
-.piece.idea:hover .tape { filter: none; border-style: solid; }
+.piece.idea:focus-visible { opacity: 1; }
 
 /* ------------------------------------------------------------ how to begin */
-.plan-offer { position: absolute; inset: var(--ruler) 0 0 var(--names); display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px 18px; background: rgb(15 14 14 / 0.62); z-index: 9; }
-.start { flex: 0 1 330px; min-width: 0; padding: 15px 20px 16px; border-radius: 6px; background: rgb(58 55 52 / 0.97); text-align: left; box-shadow: 0 10px 34px rgb(0 0 0 / 0.55); transition: background 0.15s, transform 0.1s; }
+.plan-offer { position: absolute; inset: var(--ruler) 0 0 var(--names); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 340px); align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; background: rgb(15 14 14 / 0.62); z-index: 9; }
+.start { min-width: 0; padding: 15px 20px 16px; border-radius: 6px; background: rgb(58 55 52 / 0.97); text-align: left; box-shadow: 0 10px 34px rgb(0 0 0 / 0.55); transition: background 0.15s, transform 0.1s; }
 .start b { display: block; font: 800 27px/1 var(--display); }
 .start span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.3; color: var(--ink2); }
-.start:hover { background: rgb(76 72 68); }
 .start:active { transform: translateY(1px); }
 .start.main { background: var(--ink); color: #111; }
 .start.main span { color: #444; }
-.start.main:hover { background: #fff; }
 .plan-off { position: absolute; inset: var(--ruler) 0 0 var(--names); display: flex; align-items: center; justify-content: center; gap: 16px; font-weight: 650; pointer-events: none; z-index: 9; }
 .plan-off > * { pointer-events: auto; }
 .plan-off span { padding: 10px 0; text-shadow: 0 1px 6px #000; }
@@ -106,20 +118,18 @@ body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.
 .plan-shelf { grid-area: shelf; min-width: 0; min-height: 0; display: grid; grid-template-rows: var(--tabs) var(--cards); grid-template-columns: minmax(0, 1fr); height: 100%; }
 .plan-top { display: flex; align-items: center; justify-content: space-between; gap: 20px; min-width: 0; padding-right: var(--edge); }
 .plan-hint { flex: 0 1 auto; margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; color: var(--ink2); }
-.plan-tabs { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 0 0 calc(var(--edge) - 12px); overflow-x: auto; scrollbar-width: none; }
+.plan-tabs { flex: 0 0 auto; max-width: 100%; min-width: 0; display: flex; align-items: center; gap: 2px; padding: 0 0 0 calc(var(--edge) - 12px); overflow-x: auto; scrollbar-width: none; }
 .plan-tab { flex: none; min-height: 34px; padding: 0 12px; border-radius: 5px; font-weight: 650; font-size: 16px; white-space: nowrap; transition: background 0.15s; }
-.plan-tab:hover { background: var(--press); }
 .plan-tab[aria-selected="true"] { background: var(--ink); color: #111; }
 .plan-tab:focus-visible { outline-offset: -2px; }
 .plan-cards { --side: 0; display: flex; gap: 12px; padding: 2px var(--edge) 9px; overflow: auto hidden; overscroll-behavior: contain; scrollbar-width: none; touch-action: pan-x; }
 .card { flex: none; display: flex; flex-direction: column; width: var(--shot); text-align: left; cursor: grab; -webkit-touch-callout: none; touch-action: inherit; }
 .shot { position: relative; display: block; width: 100%; aspect-ratio: 16 / 9; border-radius: 4px; overflow: hidden; background: #232120; box-shadow: 0 0 0 1px rgb(246 244 239 / 0.1); }
-.card:hover .shot, .card:focus-visible .shot { box-shadow: 0 0 0 2px var(--ink); }
-.card:focus-visible { outline-offset: 4px; }
+.card:focus-visible { outline: none; }
+.card:focus-visible .shot { box-shadow: 0 0 0 3px var(--ink); }
 .card b { margin-top: 5px; font: 800 19px/1 var(--display); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-bottom: 1px; }
 .shot em { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px 2px; border-radius: 2px; background: rgb(15 14 14 / 0.78); color: var(--ink); font: 700 14px/1.15 var(--display); font-style: normal; }
 .scene { position: absolute; inset: 0; }
-.scene .strip { position: absolute; inset: 0 0 auto; height: 6px; }
 .scene .signs { position: absolute; right: 5px; bottom: 5px; display: flex; gap: 3px; padding: 3px 4px; border-radius: 3px; background: rgb(15 14 14 / 0.72); color: var(--ink); }
 .scene .sign { width: 13px; height: 13px; }
 /* The kind of lights that follows, on a strip of tape. */
@@ -150,7 +160,7 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 .field input[type="range"] { width: 116px; height: 36px; }
 .field output { min-width: 40px; font-variant-numeric: tabular-nums; }
 .field select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: #100f0f; }
-.field input[type="text"] { width: 280px; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 5px; background: #100f0f; font-size: 16px; }
+.field input[type="text"] { user-select: text; -webkit-user-select: text; width: 280px; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 5px; background: #100f0f; font-size: 16px; }
 .field input[type="color"] { appearance: none; -webkit-appearance: none; width: 34px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .field input[type="color"]::-webkit-color-swatch { border: 1.5px solid rgb(255 255 255 / 0.3); border-radius: 4px; }
@@ -160,7 +170,7 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 .pairs button[aria-checked="true"] { background: var(--ink); color: #111; }
 .doing { flex: none; display: flex; gap: 6px; }
 .doing .soft { min-height: 36px; padding: 0 12px 0 9px; gap: 6px; font-size: 15px; }
-.plan-swap { width: min(560px, calc(100vw - 24px)); max-height: min(52dvh, 420px); padding: 12px; }
+.plan-swap { width: min(396px, calc(100vw - 24px)); max-width: none; max-height: min(52dvh, 460px); padding: 12px; }
 .plan-swap:popover-open { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
 .plan-swap .card { width: auto; min-height: 0; padding: 0; cursor: pointer; border-radius: 4px; }
 .plan-swap .card:hover, .plan-swap .card:focus-visible { background: none; }
@@ -172,22 +182,129 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 .plan-ghost.over .shot { opacity: 0.55; scale: 0.62; }
 .plan-ghost.over b { display: none; }
 .plan-ghost.touch { margin: -118px 0 0 -60px; }
-body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving .piece { cursor: grabbing !important; }
+body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving * { cursor: grabbing !important; }
+body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
+
+/* A finger leaves no shadow of itself behind. */
+@media (hover: hover) {
+  .plan-there:hover { background: #fff; }
+  .plan-tab:not([aria-selected="true"]):hover { background: var(--press); }
+  .card:hover .shot { box-shadow: 0 0 0 2px var(--ink); }
+  .start:hover { background: rgb(76 72 68); }
+  .start.main:hover { background: #fff; }
+  .piece:hover .tape { filter: brightness(1.09); }
+  .piece:not(.sel, .slim):hover .grip::after { opacity: 0.7; }
+  .piece.idea:hover { opacity: 1; }
+  .piece.idea:hover .tape { filter: none; border-style: solid; }
+}
 
 /* ------------------------------------------------------------ smaller windows */
+.plan .brief { display: none; }
 @media (max-width: 1240px) {
-  .fields { gap: 16px; }
-  .plan-clip { gap: 16px; }
+  .plan-clip, .fields { gap: 16px; }
   .plan-clip .doing .soft span { display: none; }
   .plan-clip .doing .soft { padding: 0 9px; }
 }
+@media (max-width: 900px) {
+  #plan-all, .plan-hint { display: none; }
+}
 @media (max-height: 800px) {
-  .plan { --over: 35px; --ruler: 31px; --tabs: 37px; --cards: 84px; --shot: 101px; }
+  .plan { --over: 35px; --ruler: 33px; --tabs: 37px; --cards: 84px; --shot: 101px; }
   .plan-tab { min-height: 31px; font-size: 15.5px; }
-    .card b { margin-top: 3px; font-size: 18px; }
+  .card b { margin-top: 3px; font-size: 18px; }
   .kind { width: 23px; }
   .kind span { font-size: 13px; }
   .crew > div { padding: 7px 12px; }
   .crew b { font-size: 22px; }
   .crew p { font-size: 13.5px; line-height: 1.24; }
+}
+
+/* Low windows: the shelf stands beside the timeline, so that the rows stay high enough to grab things. */
+@media (max-height: 640px) and (min-aspect-ratio: 1/1) {
+  .plan { --over: 34px; --ruler: 25px; --side-w: 362px; grid-template: var(--over) minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "over shelf" "time shelf"; }
+  .plan-over { margin-right: 14px; }
+  .plan-shelf { grid-template: minmax(0, 1fr) / max-content minmax(0, 1fr); border: solid rgb(246 244 239 / 0.14); border-width: 1px 0 0 1px; }
+  .plan-top { display: block; padding: 0; background: #1b1a19; }
+  .plan-tabs { flex-direction: column; align-items: stretch; gap: 1px; height: 100%; padding: 5px; overflow: hidden auto; }
+  .plan-tab { min-height: 0; flex: 1 0 28px; max-height: 38px; padding: 0 9px; text-align: left; font-size: 15px; }
+  .plan-hint { display: none; }
+  .plan-cards { --side: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 9px 10px; padding: 9px var(--edge) 12px 10px; overflow: hidden auto; touch-action: pan-y; }
+  .card { width: auto; }
+  .kind { grid-column: 1 / -1; width: auto; height: 20px; justify-items: start; padding-left: 9px; clip-path: polygon(2px 0, 0 30%, 3px 55%, 0.5px 100%, calc(100% - 2px) 100%, 100% 62%, calc(100% - 3px) 34%, calc(100% - 1px) 0); }
+  .kind:not(:first-child) { margin-left: 0; }
+  .kind span { writing-mode: horizontal-tb; transform: none; font-size: 15px; }
+  .crew { grid-column: 1 / -1; width: auto; }
+  .crew > div { height: auto; padding: 8px 11px 9px; }
+  .crew i { display: block; margin: 1px 0 0; }
+}
+
+/* Phones on their side: no overview, and the settings take the place of the shelf. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .plan { --ruler: 22px; --names: calc(max(8px, env(safe-area-inset-left)) + 46px); --side-w: clamp(212px, 31vw, 300px); grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "time shelf"; }
+  .plan-over { display: none; }
+  .plan-tabs { padding: 3px; }
+  .plan-tab { flex-basis: 30px; padding: 0 7px; font-size: 14px; }
+  .plan-cards { gap: 7px 8px; padding: 6px max(8px, env(safe-area-inset-right)) 10px 8px; }
+  .card b { margin-top: 2px; font-size: 15.5px; }
+  .shot em { left: 2px; bottom: 2px; padding: 0 4px 1px; font-size: 12.5px; }
+  .crew > div { padding: 5px 9px 6px; }
+  .crew b { font-size: 19px; }
+  .crew :is(i, p) { display: none; }
+}
+/* Phones held upright. */
+@media (max-width: 599px) and (max-aspect-ratio: 1/1) {
+  .plan { --over: 32px; --ruler: 27px; --names: 54px; --tabs: 40px; --cards: 94px; --shot: 110px; grid-template: var(--over) 40px minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "over" "bar" "time" "shelf"; height: calc(60dvh - var(--head) - env(safe-area-inset-bottom)); }
+  .plan-over { margin: 0 12px 2px; }
+  .plan-bar { grid-area: bar; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 2px; }
+  .plan-bar .ic { width: 48px; height: 38px; }
+  .plan-tabs { padding: 0 6px; }
+  .plan-top { padding: 0; }
+  .plan-hint { display: none; }
+  .plan-tab { min-height: 34px; }
+  .plan-cards { gap: 10px; padding-inline: 12px; }
+  .crew { width: 252px; }
+  .crew > div { padding: 6px 11px; }
+  .crew b { font-size: 22px; }
+  .crew p { margin-top: 2px; font-size: 13.5px; line-height: 1.22; }
+  #studio:has(.plan) #studio-camera { display: none; }
+  .plan-offer { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599px) and (max-aspect-ratio: 1/1) and (max-height: 720px) {
+  .plan { --ruler: 24px; --cards: 80px; --shot: 92px; grid-template: 38px minmax(0, 1fr) calc(var(--tabs) + var(--cards)) / minmax(0, 1fr); grid-template-areas: "bar" "time" "shelf"; }
+  .plan-over { display: none; }
+}
+/* Both of them. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1), (max-width: 599px) and (max-aspect-ratio: 1/1) {
+  .plan-name { padding: 0 2px 1px max(8px, env(safe-area-inset-left)); font-size: 16px; }
+  .plan .long { display: none; }
+  .plan .brief { display: inline; }
+  .plan-corner { display: none; }
+  .tag b { font-size: min(17px, calc(var(--tall) * 0.84)); }
+  .plan-offer { padding: 8px 10px; gap: 8px; }
+  .start { padding: 11px 14px 12px; }
+  .start b { font-size: 21px; }
+  .start span { margin-top: 3px; font-size: 13.5px; }
+  body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--studio, 400px) + 14px); }
+  .plan-clip { position: relative; inset: auto; grid-area: shelf; z-index: 4; height: auto; flex-wrap: wrap; align-content: flex-start; gap: 4px 14px; padding: 4px 12px 8px; background: var(--pane); overflow: hidden auto; animation: none; }
+  .plan-clip .who { flex: 1 1 auto; max-width: none; min-width: 0; }
+  .plan-clip .who .ic { width: 44px; height: 38px; }
+  .plan-clip .doing .soft { min-height: 38px; padding: 0 11px; }
+  .fields { flex: 1 1 100%; flex-wrap: wrap; gap: 4px 18px; order: 3; }
+  .field { min-height: 40px; }
+  .field.text, .field input[type="text"] { width: 100%; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .plan-clip { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; padding: 2px max(8px, env(safe-area-inset-right)) 6px 6px; border: solid rgb(246 244 239 / 0.14); border-width: 1px 0 0 1px; }
+  .plan-clip .who { flex: none; margin-left: -6px; }
+  .plan-clip .who > div { flex-direction: column; gap: 1px; }
+  .plan-clip .who b { max-width: 100%; font-size: 20px; }
+  .plan-clip .who span { font-size: 12.5px; line-height: 1.1; }
+  .fields { flex: none; flex-direction: column; align-items: stretch; flex-wrap: nowrap; order: 0; padding-left: 4px; }
+  .field { min-height: 36px; font-size: 14px; }
+  .field > span { flex: 1 0 auto; }
+  .field input[type="range"] { flex: 1 1 60px; width: 60px; min-width: 0; }
+  .field output { min-width: 36px; }
+  .pairs button { padding: 0 8px; }
+  .doing { justify-content: space-between; margin-top: auto; }
+  .doing .soft { flex: 1; justify-content: center; }
 }

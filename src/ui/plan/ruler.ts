@@ -24,8 +24,14 @@ const partsOf = (grid: Grid) => {
 };
 const INK = (a: number) => `rgb(246 244 239 / ${a})`;
 
+/** Where the name of a part stands on the ruler, and when that part begins. */
+export interface Sign {
+  from: number;
+  to: number;
+  start: number;
+}
 /** The ruler with the parts of the song and the numbers of the bars, and the lines behind the rows. */
-export function drawRuler(g: CanvasRenderingContext2D, s: Sight) {
+export function drawRuler(g: CanvasRenderingContext2D, s: Sight): Sign[] {
   const { grid, pps, from, w, h, top } = s;
   const x = (t: number) => (t - from) * pps;
   const to = from + w / pps;
@@ -36,7 +42,7 @@ export function drawRuler(g: CanvasRenderingContext2D, s: Sight) {
   const beatPx = grid.beatLen * pps;
   const barPx = grid.barLen * pps;
   /** On low screens names and numbers share one line. */
-  const low = top < 27;
+  const low = top < 32;
   const seen = partsOf(grid).filter((p) => p.end > from && p.start < to);
 
   // Every other part lies on slightly lighter ground.
@@ -55,7 +61,7 @@ export function drawRuler(g: CanvasRenderingContext2D, s: Sight) {
   }
 
   // The parts, each under a strip in the colour the stage has at that time.
-  const names: [from: number, to: number][] = [];
+  const names: Sign[] = [];
   g.textBaseline = 'alphabetic';
   g.font = `800 ${low ? 17 : 19}px "Sofia Sans Extra Condensed Variable", "Arial Narrow", sans-serif`;
   for (const p of seen) {
@@ -70,7 +76,7 @@ export function drawRuler(g: CanvasRenderingContext2D, s: Sight) {
       const at = Math.min(Math.max(l, 0) + 6, r - wide - 8);
       g.fillStyle = '#f6f4ef';
       g.fillText(name, at, low ? top - 6 : 18);
-      names.push([at - 4, at + wide + 7]);
+      names.push({ from: at - 4, to: at + wide + 7, start: p.start });
     }
     if (l > 0) line(l, 0, h, 0.34);
   }
@@ -90,11 +96,12 @@ export function drawRuler(g: CanvasRenderingContext2D, s: Sight) {
     const text = String(i + 1);
     const wide = g.measureText(text).width;
     // Where both would stand in the same place, the name of a part is worth more than a number.
-    if (low && names.some(([a, b]) => l + 4 < b && l + 5 + wide > a)) continue;
+    if (low && names.some((n) => l + 4 < n.to && l + 5 + wide > n.from)) continue;
     line(l, top - (low ? 5 : 13), low ? 5 : 13, 0.3);
     g.fillStyle = INK(0.62);
     g.fillText(text, l + 4, top - (low ? 6 : 4));
   }
   g.fillStyle = INK(0.14);
   g.fillRect(0, top - 1, w, 1);
+  return names;
 }

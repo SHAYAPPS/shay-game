@@ -15,6 +15,10 @@ export interface Asks {
   /** A recommendation should become part of the plan. */
   take(idea: Clip): void;
   picked(): ReadonlySet<number>;
+  /** The mouse rests on a recommendation, or has left it. */
+  show(idea: Clip | null): void;
+  /** The other mouse button on a clip. */
+  menu(id: number, x: number, y: number): void;
   say(text: string): void;
 }
 
@@ -26,10 +30,13 @@ type Act =
   | { is: 'press'; on: 'piece' | 'idea' | 'empty'; id: number; more: boolean; late: number }
   | { is: 'pan'; last: number; v: number; at: number }
   | { is: 'pinch'; t: number; gap: number; pps: number }
-  | { is: 'scrub' }
+  | { is: 'scrub'; name: number | null }
   | { is: 'move'; grab: Clip; ids: number[]; off: number; at: number }
   | { is: 'stretch'; grab: Clip; edge: 't' | 'end'; off: number; at: number }
   | { is: 'band'; from: number; had: number[] };
+
+/** One bang of fire lasts as long as it lasts; everything else is measured in beats. */
+export const isBang = (grid: Grid, c: Clip) => !!itemOf(c.row, c.what)?.shot && c.end - c.t < grid.beatLen * 1.5;
 
 /**
  * Take clips to another place in the song. The one in the hand goes to `t`, the others keep their distance to it in
@@ -44,8 +51,7 @@ export function carryTo(grid: Grid, clips: Clip[], ids: number[], grab: Clip, t:
   // The highest number first: what is cut off a neighbour gets a number above all that are still to come.
   for (const c of some.sort((a, b) => b.id - a.id)) {
     const at = clamp(grid.time(grid.beat(c.t) + by), 0, D - LEAST);
-    const bang = itemOf(c.row, c.what)?.shot && c.end - c.t < grid.beatLen * 1.5;
-    out = put(out, { ...c, t: at, end: Math.min(D, bang ? at + c.end - c.t : Math.max(at + LEAST, grid.time(grid.beat(c.end) + by))) });
+    out = put(out, { ...c, t: at, end: Math.min(D, isBang(grid, c) ? at + c.end - c.t : Math.max(at + LEAST, grid.time(grid.beat(c.end) + by))) });
   }
   return out;
 }
@@ -69,8 +75,21 @@ export class Hands {
       this.down.delete(e.pointerId);
       if (e.pointerId === this.by || !this.down.size) this.cancel();
     });
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const p = (e.target as Element).closest<HTMLElement>('.piece:not(.idea)');
+      // A long press sends the same event, but then a finger is down.
+      if (p && !this.down.size) this.ask.menu(Number(p.dataset.id), e.clientX, e.clientY);
+    });
+    // Resting on a recommendation shows it on stage.
+    let over: Element | null = null;
+    const rest = (p: HTMLElement | null) => {
+      if (p === over) return;
+      over = p;
+      this.ask.show(p ? board.idea(Number(p.dataset.id)) : null);
+    };
+    el.addEventListener('pointerover', (e) => rest(e.pointerType === 'mouse' && !e.buttons ? (e.target as Element).closest<HTMLElement>('.idea') : null));
+    el.addEventListener('pointerleave', () => rest(null));
     // Safari tells about two fingers on a trackpad in its own way.
     let from = 1;
     el.addEventListener('gesturestart', (e) => (e.preventDefault(), (from = 1)));
@@ -83,6 +102,14 @@ export class Hands {
     });
   }
 
+  /** The wheel moves and zooms the song wherever in the room the mouse is, but not over things that scroll by themselves. */
+  turn(room: HTMLElement) {
+    room.addEventListener('wheel', (e) => {
+      const free = (e.target as Element).closest('.plan-cards, .plan-tabs, .plan-clip');
+      if (!free || e.ctrlKey || e.metaKey) this.wheel(e);
+    }, { passive: false });
+  }
+
   /** Is something in the hand, so that the window should keep still? */
   get busy() {
     return this.act !== null && this.act.is !== 'press';
@@ -93,6 +120,8 @@ export class Hands {
     const book = this.book();
     if (!book || (e.pointerType === 'mouse' && e.button !== 0)) return;
     this.roll = 0;
+    // The first finger of a new touch: whatever was left of an earlier one is long gone.
+    if (e.isPrimary) this.down.clear();
     this.down.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, type: e.pointerType });
     this.free = e.altKey;
     if (this.down.size === 2) return this.pinch();
@@ -103,8 +132,9 @@ export class Hands {
     const el = at.closest<HTMLElement>('.piece');
     const id = Number(el?.dataset.id ?? -1);
     if (at.closest('.plan-ruler')) {
-      this.act = { is: 'scrub' };
-      this.scrub(false);
+      // A click on the name of a part goes to its first beat; pulled along, it is a ruler like everywhere else.
+      this.act = { is: 'scrub', name: this.board.partAt(e.clientX) };
+      if (this.act.name === null) this.scrub(false);
       return;
     }
     const grip = at.closest('.grip');
@@ -117,6 +147,7 @@ export class Hands {
       const drawn = edge === 't' ? c.t : Math.max(c.end, c.t + this.board.piece(id)!.w / this.board.pps);
       this.act = { is: 'stretch', grab: c, edge, off: this.board.timeAt(e.clientX) - drawn, at: c[edge] };
       this.board.held = new Set([id]);
+      document.body.classList.add('plan-pulling');
       return;
     }
     const on = !el ? 'empty' : el.classList.contains('idea') ? 'idea' : 'piece';
@@ -168,6 +199,7 @@ export class Hands {
       act.at = now;
       this.board.pan(-dx);
     } else if (act.is === 'pinch') this.squeeze(act);
+    else if (act.is === 'scrub' && Math.abs(p.x - p.x0) > 4) act.name = null;
     // Everything else follows once a frame, see `tick`.
   }
 
@@ -214,12 +246,17 @@ export class Hands {
       case 'pan':
         if (performance.now() - act.at < 60) this.roll = -clamp(act.v, -5000, 5000);
         break;
-      case 'scrub': this.scrub(true, p.x); break;
+      case 'scrub':
+        if (act.name !== null) this.ask.seek(act.name, true);
+        else this.scrub(true, p.x);
+        break;
       case 'move':
       case 'stretch': {
         const c = book.clips.find((q) => q.id === act.grab.id);
         book.keep(book.clips);
-        if (c && act.at !== (act.is === 'move' ? act.grab.t : act.grab[act.edge])) this.ask.say(`Now at ${spotText(book.grid, act.is === 'move' ? c.t : c[act.edge])}`);
+        if (!c || act.at === (act.is === 'move' ? act.grab.t : act.grab[act.edge])) break;
+        this.ask.say(`Now at ${spotText(book.grid, act.is === 'move' ? c.t : c[act.edge])}`);
+        if (act.is === 'move') this.ask.tapped(c, c.t);
       }
     }
   }
@@ -230,7 +267,7 @@ export class Hands {
     this.board.held = new Set();
     this.board.point(null);
     this.board.frame(null);
-    document.body.classList.remove('plan-moving');
+    document.body.classList.remove('plan-moving', 'plan-pulling');
   }
   /** Put everything back. Returns whether there was something. */
   cancel(): boolean {
@@ -259,7 +296,8 @@ export class Hands {
     e.preventDefault();
     this.roll = 0;
     const k = e.deltaMode === 1 ? 18 : e.deltaMode === 2 ? 300 : 1;
-    if (e.ctrlKey || e.metaKey) this.board.zoom(Math.exp(-clamp(e.deltaY * k, -60, 60) * 0.0075), e.clientX);
+    const r = this.board.scroll.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) this.board.zoom(Math.exp(-clamp(e.deltaY * k, -60, 60) * 0.0075), clamp(e.clientX, r.left, r.right));
     else this.board.pan((Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * k);
   }
 
@@ -277,7 +315,7 @@ export class Hands {
     const book = this.book();
     const p = this.down.get(this.by);
     if (!act || !book || !p) return;
-    if (act.is === 'scrub') return this.scrub(false);
+    if (act.is === 'scrub') return act.name === null ? this.scrub(false) : undefined;
     if (act.is !== 'move' && act.is !== 'stretch' && act.is !== 'band') return;
     // Close to the edges the song comes along.
     if (dt) {

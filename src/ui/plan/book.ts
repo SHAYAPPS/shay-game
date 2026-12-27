@@ -80,7 +80,7 @@ export class Book {
       return this.settle();
     }
     this.steps.do(clips);
-    this.write();
+    this.write(same);
   }
   /** Start with nothing. */
   begin() {
@@ -100,10 +100,11 @@ export class Book {
     this.steps.redo();
     this.write();
   }
-  private write() {
+  private write(more = false) {
     this.begun = true;
     this.show.shows.set(this.id, this.steps.now);
-    this.stage(this.steps.now, true);
+    // A key that is held down changes the plan faster than the stage has to follow.
+    this.stage(this.steps.now, !more);
     this.settle();
   }
   private settle() {

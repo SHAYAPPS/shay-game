@@ -4,9 +4,10 @@ import type { Clip } from '../../show/own';
 import { clockText, h, icon } from '../dom';
 import type { Book } from './book';
 import { tool } from './glyphs';
+import { coarse } from './help';
 import { Piece, spread, type Span } from './piece';
-import { drawRuler } from './ruler';
-import { barText, SHORT } from './words';
+import { drawRuler, type Sign } from './ruler';
+import { barText, HOLLOW, SHORT } from './words';
 
 /** The parts of the song that fit beside each other at first, in bars. */
 const BARS = 16;
@@ -17,12 +18,13 @@ const LANES = 4;
 /** Room after the last note. */
 const TAIL = 14;
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-const coarse = () => matchMedia('(pointer: coarse)').matches;
 
 interface Track {
   row: Row;
   el: HTMLElement;
   name: HTMLElement;
+  /** Says what happens while nothing lies here. */
+  hollow: HTMLElement;
   lanes: number;
   top: number;
   tall: number;
@@ -66,7 +68,8 @@ export class Board {
   private dirty = true;
   private t = 0;
   private spot = -1;
-  private aria = '';
+  private aria = -1;
+  private signs: Sign[] = [];
   private glide: { from: number; to: number; at: number; pps?: [number, number]; keep?: [t: number, px: number] } | null = null;
   /** The colour the stage has at a moment, for the ruler. */
   tint: (t: number) => string = () => '#888';
@@ -77,14 +80,16 @@ export class Board {
     this.rows = ROWS.map(({ row, name }) => ({
       row,
       el: h('div', { class: 'plan-row', role: 'group', 'aria-label': name, 'data-row': row }),
-      name: h('div', { class: 'plan-name', 'data-row': row }, h('span', { class: 'long' }, name), h('span', { class: 'short', 'aria-hidden': 'true' }, SHORT[row])),
+      name: h('div', { class: 'plan-name', 'data-row': row }, h('span', { class: 'long' }, name), h('span', { class: 'brief', 'aria-hidden': 'true' }, SHORT[row])),
+      hollow: h('p', { class: 'plan-hollow' }, HOLLOW[row]),
       lanes: 1,
       top: 0,
       tall: 0,
     }));
+    for (const r of this.rows) r.el.append(r.hollow);
     this.long.append(this.canvas, this.ruler, ...this.rows.map((r) => r.el), this.line, this.mark, this.band);
     this.scroll.append(this.long);
-    this.el = h('section', { class: 'plan-time', 'aria-label': 'Timeline' },
+    this.el = h('section', { class: 'plan-time', 'aria-label': 'Timeline', 'aria-description': 'The left and right arrows move a selected piece, up and down go to the other rows, Enter opens its settings' },
       h('div', { class: 'plan-side' }, this.corner, ...this.rows.map((r) => r.name)),
       this.scroll,
       this.there,
@@ -131,6 +136,15 @@ export class Board {
     const hard = (into: number) => 1100 * clamp(into / zone, 0, 1) ** 1.6;
     return hard(clientX - (r.right - zone)) - hard(r.left + zone - clientX);
   }
+  /** The start of the part whose name stands at this point of the ruler. */
+  partAt(clientX: number): number | null {
+    const x = clientX - this.scroll.getBoundingClientRect().left;
+    return this.signs.find((s) => x >= s.from && x <= s.to)?.start ?? null;
+  }
+  /** Light up the rows where something in the hand will lie. */
+  aim(rows: Row[]) {
+    for (const r of this.rows) for (const el of [r.el, r.name]) el.classList.toggle('aim', rows.includes(r.row));
+  }
   piece(id: number) {
     return this.pieces.get(id) ?? null;
   }
@@ -160,11 +174,17 @@ export class Board {
   }
   /** Another song, or the room has just been opened. */
   open(book: Book, t: number) {
+    const back = book === this.book && this.w > 0;
     this.book = book;
     this.glide = null;
     this.follow = true;
     this.t = t;
     this.spot = -1;
+    // Whoever comes back finds everything as it was.
+    if (back) {
+      this.render();
+      return this.reveal(t);
+    }
     for (const p of [...this.pieces.values(), ...this.ideas.values()]) p.el.remove();
     this.pieces.clear();
     this.ideas.clear();
@@ -300,6 +320,7 @@ export class Board {
     }
     this.el.classList.toggle('faint', book.off);
     this.arrange();
+    this.dirty = true;
   }
   private lit: ReadonlySet<number> = new Set();
   private match(have: Map<number, Piece>, clips: Clip[], idea: boolean) {
@@ -318,7 +339,7 @@ export class Board {
       if (p) p.show(c, book!.grid);
       else {
         have.set(c.id, (p = new Piece(c, idea, book!.grid)));
-        this.rows.find((r) => r.row === c.row)!.el.append(p.el);
+        this.rows.find((r) => r.row === c.row)!.hollow.before(p.el);
       }
       p.place(this.pps, this.narrow(c.row), book!.grid);
     }
@@ -343,6 +364,7 @@ export class Board {
       const ideas = [...this.ideas.values()].filter((p) => p.clip.row === r.row).map(span);
       const byStart = (a: Span & { p: Piece }, b: Span & { p: Piece }) => a.x - b.x || a.p.clip.id - b.p.clip.id;
       const list = [...own.filter((s) => !this.held.has(s.p.clip.id)).sort(byStart), ...own.filter((s) => this.held.has(s.p.clip.id)).sort(byStart), ...ideas.sort(byStart)];
+      if (r.hollow.hidden !== list.length > 0) r.hollow.hidden = list.length > 0;
       r.lanes = alone(r.row) ? 1 : spread(list, LANES);
       this.strips.set(r.row, list);
     }
@@ -378,7 +400,7 @@ export class Board {
     const at = document.activeElement as HTMLElement | null;
     for (const r of this.rows) {
       const list = [...this.pieces.values(), ...this.ideas.values()].filter((p) => p.clip.row === r.row).sort((a, b) => a.clip.t - b.clip.t || a.clip.id - b.clip.id);
-      let before: Element | null = null;
+      let before: Element | null = r.hollow;
       for (const p of list.reverse()) {
         if (p.el.nextElementSibling !== before) r.el.insertBefore(p.el, before);
         before = p.el;
@@ -436,6 +458,7 @@ export class Board {
       if (g.pps) this.set(g.pps[0] * (g.pps[1] / g.pps[0]) ** k, ...g.keep!);
       else this.to(g.from + (g.to - g.from) * k);
       if (g.at >= 1) this.glide = null;
+      this.dirty = true;
     } else if (!still) {
       const px = t * this.pps - this.x;
       if (jumped && !this.seen) {
@@ -452,18 +475,20 @@ export class Board {
     const off = !this.glide && !this.seen && !still;
     if (this.there.hidden === off) this.there.hidden = !off;
     if (off) this.there.classList.toggle('left', t * this.pps < this.x);
-    const said = `${clockText(t)}, ${barText(book.grid, t)}`;
+    // Nobody needs to hear this more than a few times a second.
+    const said = Math.floor(t * 4);
     if (said !== this.aria) {
       this.aria = said;
       this.ruler.setAttribute('aria-valuenow', String(Math.round(t)));
-      this.ruler.setAttribute('aria-valuetext', said);
+      this.ruler.setAttribute('aria-valuetext', `${clockText(t)}, ${barText(book.grid, t)}`);
     }
     if (!this.dirty) return;
     this.dirty = false;
+    if (!this.glide) for (const list of [this.pieces, this.ideas]) for (const p of list.values()) p.reach(this.x, this.x + this.w);
     const c = this.canvas.getContext('2d')!;
     const k = this.canvas.width / this.w;
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
-    drawRuler(c, { grid: book.grid, pps: this.pps, from: this.x / this.pps, w: this.w, h: this.h, top: this.top, tint: this.tint });
+    this.signs = drawRuler(c, { grid: book.grid, pps: this.pps, from: this.x / this.pps, w: this.w, h: this.h, top: this.top, tint: this.tint });
   }
 }

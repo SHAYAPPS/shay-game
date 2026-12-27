@@ -8,6 +8,15 @@ import { SECTION } from '../timeline';
 /** Names of the rows where there is little room. */
 export const SHORT: Record<Row, string> = { look: 'Lights', tint: 'Colours', flash: 'Lasers', fx: 'Fire', wall: 'Screens' };
 
+/** What happens in a row while nothing lies in it. */
+export const HOLLOW: Record<Row, string> = {
+  look: 'No lights yet: the stage stays dark',
+  tint: 'Nothing here: the lamps take the colours of the automatic show',
+  flash: 'Lasers, strobes and blackouts go here',
+  fx: 'Flames, sparks and confetti go here',
+  wall: 'Nothing here: the screens choose for themselves',
+};
+
 /** Where fire comes from, in plain words. */
 export const PLACES: [Pattern, string][] = [
   ['all', 'Everywhere'],

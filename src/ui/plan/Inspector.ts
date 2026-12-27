@@ -45,7 +45,7 @@ export class Inspector {
     this.el = h('section', { class: 'plan-clip', 'aria-label': 'Selected piece', hidden: true },
       h('div', { class: 'who' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Done with this piece', title: 'Done with this piece (Esc)', onclick: () => edit.close() }, icon('close', 20)), h('div', null, this.name, this.where)),
       this.fields,
-      h('div', { class: 'doing' }, this.bSwap, act('Duplicate', 'Duplicate (Ctrl+D)', 'copy', () => edit.duplicate()), act('Delete', 'Delete (Del)', 'bin', () => edit.remove())),
+      h('div', { class: 'doing' }, this.bSwap, act('Duplicate', 'Another one right after it', 'copy', () => edit.duplicate()), act('Delete', 'Take it off (Del)', 'bin', () => edit.remove())),
     );
     // Arrow keys belong to the slider or the list that has the keyboard.
     this.el.addEventListener('keydown', (e) => {
@@ -190,7 +190,8 @@ export class Inspector {
     el.showPopover();
     const a = this.bSwap.getBoundingClientRect();
     const m = el.getBoundingClientRect();
-    el.style.left = `${Math.max(12, Math.min(innerWidth - m.width - 12, a.right - m.width))}px`;
+    // At the side, so that the middle of the stage can be seen.
+    el.style.left = `${Math.max(12, innerWidth - m.width - 12)}px`;
     el.style.top = `${Math.max(12, a.top - m.height - 8)}px`;
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }

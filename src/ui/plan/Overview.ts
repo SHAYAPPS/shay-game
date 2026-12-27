@@ -131,16 +131,19 @@ export class Overview {
     const H = hgt - foot - top;
     const n = Math.floor(w / 3);
     const tint = painter(this.plan);
-    // The loudest moment reaches the top, however quiet the song is.
-    const tall = Array.from({ length: n }, (_, i) => {
+    // Loud modern masters are flat, and some songs keep one level all through: draw the differences larger than they are.
+    const energy = Array.from({ length: n }, (_, i) => map.energy[Math.min(map.energy.length - 1, Math.floor(((i + 0.5) / n) * D * 10))] ?? 0.5);
+    const order = [...energy].sort((a, b) => a - b);
+    const [low, high] = [order[Math.floor(n * 0.04)], order[Math.floor(n * 0.96)]];
+    const wide = Math.max(0.12, high - low);
+    const wave = energy.map((e, i) => {
       const a = Math.floor((i / n) * map.wave.length);
       const b = Math.max(a + 1, Math.floor(((i + 1) / n) * map.wave.length));
-      const e = map.energy[Math.min(map.energy.length - 1, Math.floor(((i + 0.5) / n) * D * 10))] ?? 0.5;
-      return (Math.max(...map.wave.subarray(a, b)) / 255) * (0.25 + 0.75 * e);
+      return (Math.max(...map.wave.subarray(a, b)) / 255) * (0.3 + 0.7 * clamp((e - high + wide) / wide, 0, 1));
     });
-    const most = Math.max(0.05, ...tall);
-    tall.forEach((v, i) => {
-      const y = Math.max(0.06, v / most) * H;
+    const most = [...wave].sort((a, b) => a - b)[Math.floor(n * 0.985)] || 1;
+    wave.forEach((v, i) => {
+      const y = clamp(v / most, 0.07, 1) * H;
       g.fillStyle = tint(((i + 0.5) / n) * D);
       g.fillRect(i * 3, top + H - y, 2, y);
     });

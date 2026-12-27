@@ -18,8 +18,10 @@ async function desk(options) {
     const trigger = fx.trigger.bind(fx);
     window.shots = [];
     fx.trigger = (kind, ...more) => (window.shots.push([kind, window.headliner.sig.beat]), trigger(kind, ...more));
-    void window.studio.open('hand');
   });
+  // K opens it, and is a laser once it is open.
+  if (options.touch) await app(() => void window.studio.open('hand'));
+  else await page.keyboard.press('k', { delay: 60 });
   await until('the desk opens', () => window.studio.name === 'hand' && document.querySelectorAll('.bank:not([hidden]) .hk[data-what]').length === 10 && !document.getElementById('studio').getAnimations().length);
   const on = () => app(() => {
     const { hand } = window.headliner;
@@ -43,7 +45,7 @@ async function computer() {
   const pad = (what) => `.bank:not([hidden]) .hk[data-what="${what}"]`;
 
   // ------------------------------------------------------------ nothing by itself
-  same('nothing is on at the start', await on(), { look: null, tint: null, flash: [], wall: null });
+  same('nothing is on at the start, not even what the key that opened it stands for', await on(), { look: null, tint: null, flash: [], wall: null });
   await until('and the stage is dark but for the screens', () => window.headliner.world.runner.cue?.look.name === 'Only screens');
   ok('no lamp is lit on a pad', await app(() => !document.querySelector('.bank .on, .lasers .on, .flashes .on, .swatch.on')));
   const [a, b, c] = await looks();
@@ -73,6 +75,22 @@ async function computer() {
   await mouse.up();
   same('pressed again it goes off', (await on()).look, null);
   ok('the keyboard is not stuck on a pad', await app(() => !document.activeElement?.closest?.('.hand')));
+
+  // ------------------------------------------------------------ without a mouse
+  await page.focus(pad(a));
+  await tap('Enter');
+  same('Enter presses the pad with the focus', (await on()).look, a);
+  await tap('Space');
+  ok('so does Space, and the music goes on', (await on()).look === null && (await app(() => window.headliner.phase === 'playing')));
+  await app((s) => document.querySelector(s).click(), pad(b));
+  same('and a screen reader', (await on()).look, b);
+  await app((s) => (document.querySelector(s).click(), document.activeElement.blur()), pad(b));
+  await page.focus('#hand-nothing');
+  await tap('ArrowRight');
+  ok('arrows move inside a switch', await app(() => document.activeElement.id === 'hand-show' && !window.headliner.hand.alone));
+  await tap('ArrowLeft');
+  ok('and back', await app(() => window.headliner.hand.alone && (document.activeElement.blur(), true)));
+  ok('every key has a name', await app(() => [...document.querySelectorAll('.hand button, .hand-tools button')].every((b) => (b.getAttribute('aria-label') ?? b.textContent).trim())));
 
   // ------------------------------------------------------------ keys
   await tap('q');
@@ -144,9 +162,12 @@ async function computer() {
   same('late key releases change nothing', await on(), left);
 
   // ------------------------------------------------------------ fire
+  const lamp = (what) => app((what) => document.querySelector(`.fires [data-what="${what}"]`).classList.contains('on'), what);
   await app(() => (window.shots.length = 0));
   await tap('6');
-  await pause(700);
+  ok('the lamp of the flames burns with them', await lamp('flame'));
+  await pause(800);
+  ok('and goes out with them', !(await lamp('flame')));
   same('one press, one row of flames', await app(() => window.shots.map((s) => s[0])), ['flame']);
   await app(() => (window.shots.length = 0));
   await keyboard.down('6');
@@ -328,7 +349,16 @@ async function keeping() {
   ok('what was played on the last song is not lost', await app(() => [...document.querySelectorAll('.toast')].some((t) => t.textContent.includes('is not kept yet'))));
   await keyboard.press('Escape');
   await until('escape goes back to the show', () => !window.studio.on && window.headliner.over.hand === null && window.headliner.world.fx.auto);
-  await tap('1');
+
+  // ------------------------------------------------------------ changed one's mind after leaving
+  await app(() => window.studio.go('hand'));
+  await until('one last time', () => window.studio.name === 'hand' && document.querySelector('.bank'));
+  for (const k of ['q', 'z', 's']) await tap(k);
+  await pause(700);
+  await app(() => document.querySelectorAll('.toast').forEach((t) => t.remove()));
+  await keyboard.press('Escape');
+  await page.click('.toast button');
+  await until('it can still be kept, and runs at once', () => { const h = window.headliner; return h.shows.get(h.track.id)?.clips.some((c) => c.what === 'sheet') && h.ownOn() && h.plan !== h.auto; });
   return it;
 }
 

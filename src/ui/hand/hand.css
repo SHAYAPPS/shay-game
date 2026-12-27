@@ -28,8 +28,10 @@
 .hand .hk.on u { opacity: 1; box-shadow: 0 0 12px 2px var(--led); }
 .hand .hk:disabled { opacity: 0.36; cursor: default; }
 @media (hover: hover) {
-  .hand .hk.plain:not(.on, :disabled):hover { background: linear-gradient(#474340, #34312e); }
+  .hand .hk.plain:not(.on, :disabled, [aria-pressed="true"]):hover { background: linear-gradient(#474340, #34312e); }
 }
+/* Fingers that land between two keys still find one. */
+.hand .hk::before { content: ""; position: absolute; inset: calc(var(--gap) / -2); }
 /* Chosen, not lit: which bank is under the fingers. */
 .hand .banks .hk[aria-pressed="true"] { background: var(--ink); color: #111; }
 .hand .banks .hk[aria-pressed="true"] u { background: #111; opacity: 0.25; box-shadow: none; }
@@ -42,6 +44,7 @@
 .hand .hk.picture { background: #141312; }
 .hand .hk.picture .face { transition: opacity 0.12s; opacity: 0.62; }
 .hand .hk.picture::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(rgb(10 9 9 / 0.5), rgb(10 9 9 / 0) 34%, rgb(10 9 9 / 0) 45%, rgb(10 9 9 / 0.86)); box-shadow: 0 1px 0 rgb(255 255 255 / 0.16) inset, 0 0 0 1px rgb(255 255 255 / 0.07) inset; }
+.hand .hk.picture:not(.on, .waits, .self) u { display: none; }
 .hand .hk.picture b { position: absolute; z-index: 2; left: 7px; right: 5px; bottom: 7px; text-align: left; line-height: 0.92; text-shadow: 0 1px 4px rgb(0 0 0 / 0.9); }
 .hand .hk.picture kbd { color: rgb(246 244 239 / 0.86); text-shadow: 0 1px 3px #000; }
 .hand .hk.picture.on .face, .hand .hk.picture.down .face { opacity: 1; }
@@ -51,6 +54,9 @@
 /* Something held has pushed it aside, or the show underneath does it by itself. */
 .hand .hk.waits u { opacity: 1; animation: waits 0.5s ease-in-out infinite alternate; }
 @keyframes waits { from { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) {
+  .hand .hk.waits u { animation: none; opacity: 0.7; }
+}
 .hand .hk.self u { opacity: 1; background: none; box-shadow: 0 0 0 1.5px var(--led) inset; }
 .hand .hk.self .face { opacity: 0.85; }
 
@@ -74,7 +80,7 @@
 .hand .is-live .tape { visibility: hidden; }
 .hand .keeping { display: grid; align-items: center; justify-items: end; }
 .hand .keeping > * { grid-area: 1 / 1; }
-.hand .hint { font-size: 14px; line-height: 1.25; color: var(--ink2); max-width: 128px; text-align: right; pointer-events: none; transition: opacity 0.2s; }
+.hand .hint { font-size: 14px; line-height: 1.25; color: var(--ink2); width: 165px; text-align: right; pointer-events: none; transition: opacity 0.2s; }
 .hand .hint.gone { opacity: 0; }
 .hand .keep { display: flex; align-items: center; gap: 9px; min-height: 40px; padding: 0 15px 0 13px; border-radius: 6px; background: var(--ink); color: #111; opacity: 0; visibility: hidden; transition: opacity 0.2s, visibility 0.2s; }
 .hand .keep b { font: 700 16px/1.05 var(--text); white-space: nowrap; }
@@ -206,7 +212,8 @@
   & .tape { height: 4px; margin: 0; }
   & .hand-tabs button { min-height: 29px; }
   & .looks { height: auto; }
-  & #all-off b { line-height: 0.92; }
+  & #all-off { padding-top: 11px; }
+  & #all-off b { font-size: 15px; line-height: 0.88; }
   & .hand-tabs { grid-area: tabs; }
   & .hits { height: auto; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: clamp(38px, 5vh, 72px); }
   & .lasers { grid-template: 1fr 1fr / repeat(4, minmax(0, 1fr)); }
@@ -227,7 +234,7 @@
   & .flashes { grid-area: flash; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   & .fires { grid-area: fire; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   & .lasers { grid-template: 1fr / repeat(8, minmax(0, 1fr)); }
-  & #all-off b { font-size: 15px; line-height: 0.92; }
+  & #all-off b { font-size: 15px; line-height: 0.9; }
   & .tints { grid-template: 1fr / repeat(12, minmax(0, 1fr)); }
   & #tint-song { grid-column: span 2; }
   & #tint-song b, & #tint-more b { font-size: 14px; line-height: 0.92; }

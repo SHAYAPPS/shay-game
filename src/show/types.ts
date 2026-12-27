@@ -170,6 +170,8 @@ export interface Cue {
   share?: number;
   /** Written on the big screens all through this cue. */
   say?: string;
+  /** Somebody has chosen the picture on the screens: nothing is written over it. */
+  plain?: boolean;
   /** Cues with the same key are the same: nothing on stage has to change. */
   key?: string;
 }

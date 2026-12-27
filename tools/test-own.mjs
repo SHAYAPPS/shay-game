@@ -88,6 +88,8 @@ ok('and the screens go on by themselves', empty.cues.every((c) => c.look.screens
 ok('an empty plan is dark but follows the song', empty.cues.every((c) => c.look.name === 'Only screens') && map.sections.every((s) => empty.cues.some((c) => Math.abs(c.t - s.start) < 0.04)) && !empty.fx.length && !empty.holds.length);
 const words = D.direct(map, [{ id: 1, row: 'wall', what: 'words', t: 10, end: 20, text: ' שלום ' }], auto);
 same('own words are on the screens while they are planned', [words.cues.find((c) => c.t === 10).say, words.cues.find((c) => c.t === 0).say], ['שלום', undefined]);
+const wall = D.direct(map, [{ id: 1, row: 'wall', what: 'shells', t: 10, end: 20 }], auto);
+same('nothing is written over a picture somebody has chosen', [wall.cues.find((c) => c.t === 10).plain, wall.cues.find((c) => c.t === 0).plain, words.cues.find((c) => c.t === 10).plain], [true, false, false]);
 const own = D.direct(map, [{ id: 1, row: 'tint', what: 'own', t: 0, end: 30, c: ['#ff0000', '#00ff00', '#0000ff'] }], auto).cues[0].pal;
 ok('own colours too', own.c[0][0] > 0.9 && own.c[0][1] < 0.01 && own.c[1][1] > 0.7);
 

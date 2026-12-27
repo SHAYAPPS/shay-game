@@ -394,7 +394,8 @@ export class Screens {
         title = cue.say;
         sub = '';
         exact = true;
-      } else if (cue.kind === 'intro' && cue.section === 0 && this.title) mode = into > 1 && left > 1 ? TEXT.title : TEXT.none;
+      } else if (cue.plain) mode = TEXT.none;
+      else if (cue.kind === 'intro' && cue.section === 0 && this.title) mode = into > 1 && left > 1 ? TEXT.title : TEXT.none;
       else if (cue.kind === 'outro' && this.title) mode = into > 4 && left > 2 ? TEXT.title : TEXT.none;
       else if (cue.kind === 'build' && cue.p1 > 0.99 && left < sig.meter && cue.beats >= 16 && cue.fill !== 'none') {
         mode = TEXT.count;
@@ -412,7 +413,7 @@ export class Screens {
           if (r < 0.1 || (r > 0.28 && r < 0.36)) title = this.brand;
         }
       }
-      if (this.news > 0 && this.news < 8.6 && !cue.say && (mode === TEXT.none || mode === TEXT.rows)) {
+      if (this.news > 0 && this.news < 8.6 && !cue.say && !cue.plain && (mode === TEXT.none || mode === TEXT.rows)) {
         mode = TEXT.title;
         title = words?.[0] ?? this.title;
       }

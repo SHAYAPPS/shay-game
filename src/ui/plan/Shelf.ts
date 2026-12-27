@@ -130,6 +130,7 @@ export class Shelf {
   /** Whatever is being tried out has been taken away by somebody else. */
   forget() {
     this.over = null;
+    this.hint.textContent = '';
   }
 
   enter(book: Book) {
@@ -219,7 +220,8 @@ export class Shelf {
 
   /** Once a frame: when the song comes to another part, the advice changes with it. */
   tick(t: number) {
-    this.t = t;
+    // On the first beat of a part it is that part that counts, also when the clock is a hair early.
+    this.t = t + 0.03;
     this.advise();
   }
   private advise() {
@@ -237,6 +239,6 @@ export class Shelf {
   /** Keep everything where it is while something is carried from here. */
   hold(yes: boolean) {
     this.held = yes;
-    if (yes) this.over = null;
+    if (!yes) this.forget();
   }
 }

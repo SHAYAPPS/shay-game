@@ -5,8 +5,8 @@ import { clockText, h, icon } from '../dom';
 import type { Book } from './book';
 import { tool } from './glyphs';
 import { Piece, spread, type Span } from './piece';
-import { drawRuler } from './ruler';
-import { barText, SHORT } from './words';
+import { drawRuler, type Sign } from './ruler';
+import { barText, HOLLOW, SHORT } from './words';
 
 /** The parts of the song that fit beside each other at first, in bars. */
 const BARS = 16;
@@ -23,6 +23,8 @@ interface Track {
   row: Row;
   el: HTMLElement;
   name: HTMLElement;
+  /** Says what happens while nothing lies here. */
+  hollow: HTMLElement;
   lanes: number;
   top: number;
   tall: number;
@@ -67,6 +69,7 @@ export class Board {
   private t = 0;
   private spot = -1;
   private aria = '';
+  private signs: Sign[] = [];
   private glide: { from: number; to: number; at: number; pps?: [number, number]; keep?: [t: number, px: number] } | null = null;
   /** The colour the stage has at a moment, for the ruler. */
   tint: (t: number) => string = () => '#888';
@@ -78,10 +81,12 @@ export class Board {
       row,
       el: h('div', { class: 'plan-row', role: 'group', 'aria-label': name, 'data-row': row }),
       name: h('div', { class: 'plan-name', 'data-row': row }, h('span', { class: 'long' }, name), h('span', { class: 'brief', 'aria-hidden': 'true' }, SHORT[row])),
+      hollow: h('p', { class: 'plan-hollow' }, HOLLOW[row]),
       lanes: 1,
       top: 0,
       tall: 0,
     }));
+    for (const r of this.rows) r.el.append(r.hollow);
     this.long.append(this.canvas, this.ruler, ...this.rows.map((r) => r.el), this.line, this.mark, this.band);
     this.scroll.append(this.long);
     this.el = h('section', { class: 'plan-time', 'aria-label': 'Timeline' },
@@ -130,6 +135,15 @@ export class Board {
     const zone = Math.min(56, r.width * 0.12);
     const hard = (into: number) => 1100 * clamp(into / zone, 0, 1) ** 1.6;
     return hard(clientX - (r.right - zone)) - hard(r.left + zone - clientX);
+  }
+  /** The start of the part whose name stands at this point of the ruler. */
+  partAt(clientX: number): number | null {
+    const x = clientX - this.scroll.getBoundingClientRect().left;
+    return this.signs.find((s) => x >= s.from && x <= s.to)?.start ?? null;
+  }
+  /** Light up the rows where something in the hand will lie. */
+  aim(rows: Row[]) {
+    for (const r of this.rows) for (const el of [r.el, r.name]) el.classList.toggle('aim', rows.includes(r.row));
   }
   piece(id: number) {
     return this.pieces.get(id) ?? null;
@@ -318,7 +332,7 @@ export class Board {
       if (p) p.show(c, book!.grid);
       else {
         have.set(c.id, (p = new Piece(c, idea, book!.grid)));
-        this.rows.find((r) => r.row === c.row)!.el.append(p.el);
+        this.rows.find((r) => r.row === c.row)!.hollow.before(p.el);
       }
       p.place(this.pps, this.narrow(c.row), book!.grid);
     }
@@ -343,6 +357,7 @@ export class Board {
       const ideas = [...this.ideas.values()].filter((p) => p.clip.row === r.row).map(span);
       const byStart = (a: Span & { p: Piece }, b: Span & { p: Piece }) => a.x - b.x || a.p.clip.id - b.p.clip.id;
       const list = [...own.filter((s) => !this.held.has(s.p.clip.id)).sort(byStart), ...own.filter((s) => this.held.has(s.p.clip.id)).sort(byStart), ...ideas.sort(byStart)];
+      if (r.hollow.hidden !== list.length > 0) r.hollow.hidden = list.length > 0;
       r.lanes = alone(r.row) ? 1 : spread(list, LANES);
       this.strips.set(r.row, list);
     }
@@ -378,7 +393,7 @@ export class Board {
     const at = document.activeElement as HTMLElement | null;
     for (const r of this.rows) {
       const list = [...this.pieces.values(), ...this.ideas.values()].filter((p) => p.clip.row === r.row).sort((a, b) => a.clip.t - b.clip.t || a.clip.id - b.clip.id);
-      let before: Element | null = null;
+      let before: Element | null = r.hollow;
       for (const p of list.reverse()) {
         if (p.el.nextElementSibling !== before) r.el.insertBefore(p.el, before);
         before = p.el;
@@ -464,6 +479,6 @@ export class Board {
     const k = this.canvas.width / this.w;
     c.setTransform(k, 0, 0, k, 0, 0);
     c.clearRect(0, 0, this.w, this.h);
-    drawRuler(c, { grid: book.grid, pps: this.pps, from: this.x / this.pps, w: this.w, h: this.h, top: this.top, tint: this.tint });
+    this.signs = drawRuler(c, { grid: book.grid, pps: this.pps, from: this.x / this.pps, w: this.w, h: this.h, top: this.top, tint: this.tint });
   }
 }

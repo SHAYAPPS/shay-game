@@ -1,3 +1,4 @@
+import type { Row } from '../../show/catalogue';
 import type { Clip } from '../../show/own';
 import { h } from '../dom';
 import type { Board } from './Board';
@@ -15,6 +16,8 @@ export interface Load {
   note: string;
   /** The colour of its tape. */
   led: string;
+  /** The rows it will lie in. */
+  rows: Row[];
   /** What it looks like. */
   face(): HTMLElement;
   /** Put it into a plan, from this moment on. */
@@ -127,7 +130,10 @@ export class Carry {
     this.ghost.replaceChildren(h('span', { class: 'shot' }, load.face()), h('b', { dir: 'auto' }, load.name));
     document.body.append(this.ghost);
     document.body.classList.add('plan-carrying');
+    this.board.aim(load.rows);
     this.on(true);
+    // A finger has not shown it on stage before; the mouse has.
+    if (touch) load.show();
     this.follow(0);
   }
   /** Everything stops; let go over the timeline it stays there. */
@@ -141,6 +147,7 @@ export class Carry {
     this.ghost.remove();
     this.board.held = new Set();
     this.board.point(null);
+    this.board.aim([]);
     document.body.classList.remove('plan-carrying');
     const { clips, fresh } = this.laid;
     const there = drop && Number.isFinite(this.at) && fresh.length > 0;

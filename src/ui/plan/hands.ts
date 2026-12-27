@@ -15,6 +15,10 @@ export interface Asks {
   /** A recommendation should become part of the plan. */
   take(idea: Clip): void;
   picked(): ReadonlySet<number>;
+  /** The mouse rests on a recommendation, or has left it. */
+  show(idea: Clip | null): void;
+  /** The other mouse button on a clip. */
+  menu(id: number, x: number, y: number): void;
   say(text: string): void;
 }
 
@@ -26,7 +30,7 @@ type Act =
   | { is: 'press'; on: 'piece' | 'idea' | 'empty'; id: number; more: boolean; late: number }
   | { is: 'pan'; last: number; v: number; at: number }
   | { is: 'pinch'; t: number; gap: number; pps: number }
-  | { is: 'scrub' }
+  | { is: 'scrub'; name: number | null }
   | { is: 'move'; grab: Clip; ids: number[]; off: number; at: number }
   | { is: 'stretch'; grab: Clip; edge: 't' | 'end'; off: number; at: number }
   | { is: 'band'; from: number; had: number[] };
@@ -69,7 +73,21 @@ export class Hands {
       this.down.delete(e.pointerId);
       if (e.pointerId === this.by || !this.down.size) this.cancel();
     });
-    el.addEventListener('contextmenu', (e) => e.preventDefault());
+    el.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      const p = (e.target as Element).closest<HTMLElement>('.piece:not(.idea)');
+      // A long press sends the same event, but then a finger is down.
+      if (p && !this.down.size) this.ask.menu(Number(p.dataset.id), e.clientX, e.clientY);
+    });
+    // Resting on a recommendation shows it on stage.
+    let over: Element | null = null;
+    const rest = (p: HTMLElement | null) => {
+      if (p === over) return;
+      over = p;
+      this.ask.show(p ? board.idea(Number(p.dataset.id)) : null);
+    };
+    el.addEventListener('pointerover', (e) => rest(e.pointerType === 'mouse' && !e.buttons ? (e.target as Element).closest<HTMLElement>('.idea') : null));
+    el.addEventListener('pointerleave', () => rest(null));
     el.addEventListener('wheel', (e) => this.wheel(e), { passive: false });
     // Safari tells about two fingers on a trackpad in its own way.
     let from = 1;
@@ -103,8 +121,9 @@ export class Hands {
     const el = at.closest<HTMLElement>('.piece');
     const id = Number(el?.dataset.id ?? -1);
     if (at.closest('.plan-ruler')) {
-      this.act = { is: 'scrub' };
-      this.scrub(false);
+      // A click on the name of a part goes to its first beat; pulled along, it is a ruler like everywhere else.
+      this.act = { is: 'scrub', name: this.board.partAt(e.clientX) };
+      if (this.act.name === null) this.scrub(false);
       return;
     }
     const grip = at.closest('.grip');
@@ -168,6 +187,7 @@ export class Hands {
       act.at = now;
       this.board.pan(-dx);
     } else if (act.is === 'pinch') this.squeeze(act);
+    else if (act.is === 'scrub' && Math.abs(p.x - p.x0) > 4) act.name = null;
     // Everything else follows once a frame, see `tick`.
   }
 
@@ -214,7 +234,10 @@ export class Hands {
       case 'pan':
         if (performance.now() - act.at < 60) this.roll = -clamp(act.v, -5000, 5000);
         break;
-      case 'scrub': this.scrub(true, p.x); break;
+      case 'scrub':
+        if (act.name !== null) this.ask.seek(act.name, true);
+        else this.scrub(true, p.x);
+        break;
       case 'move':
       case 'stretch': {
         const c = book.clips.find((q) => q.id === act.grab.id);
@@ -277,7 +300,7 @@ export class Hands {
     const book = this.book();
     const p = this.down.get(this.by);
     if (!act || !book || !p) return;
-    if (act.is === 'scrub') return this.scrub(false);
+    if (act.is === 'scrub') return act.name === null ? this.scrub(false) : undefined;
     if (act.is !== 'move' && act.is !== 'stretch' && act.is !== 'band') return;
     // Close to the edges the song comes along.
     if (dt) {

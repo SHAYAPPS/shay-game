@@ -190,7 +190,8 @@ export class Inspector {
     el.showPopover();
     const a = this.bSwap.getBoundingClientRect();
     const m = el.getBoundingClientRect();
-    el.style.left = `${Math.max(12, Math.min(innerWidth - m.width - 12, a.right - m.width))}px`;
+    // At the side, so that the middle of the stage can be seen.
+    el.style.left = `${Math.max(12, innerWidth - m.width - 12)}px`;
     el.style.top = `${Math.max(12, a.top - m.height - 8)}px`;
     el.querySelector<HTMLElement>('button')?.focus({ preventScroll: true });
   }

@@ -7,6 +7,7 @@ import { h, icon } from '../dom';
 import { CAMS } from '../Interface';
 import { openMenu, type Item as Choice } from '../menu';
 import type { Frame, Room } from '../studio/room';
+import { SECTION } from '../timeline';
 import { Board } from './Board';
 import { Book } from './book';
 import { Carry, type Load } from './carry';
@@ -16,7 +17,7 @@ import { hexes, Inspector } from './Inspector';
 import { Overview, painter } from './Overview';
 import { Shelf } from './Shelf';
 import { Tryout } from './tryout';
-import { barText, titleOf } from './words';
+import { barText, spanText, titleOf } from './words';
 
 /** Settings that are not there any more must not be kept as empty places. */
 const clean = (c: Clip): Clip => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)) as unknown as Clip;
@@ -92,6 +93,8 @@ export class Plan implements Room {
       tapped: (c, t) => this.visit(c, t),
       take: (idea) => this.take(idea),
       picked: () => this.picked,
+      show: (idea) => (idea ? this.tryout.one(idea, 260) : this.tryout.clear()),
+      menu: (id, x, y) => this.context(id, x, y),
       say: (text) => this.say(text),
     });
     this.over = new Overview((t, done) => {
@@ -116,7 +119,7 @@ export class Plan implements Room {
     // A click should not leave the keyboard stuck on a button: space plays the song.
     for (const el of [this.body, this.tools]) el.addEventListener('click', (e) => {
       const a = document.activeElement;
-      if (e.detail > 0 && a instanceof HTMLButtonElement) a.blur();
+      if (e.detail > 0 && a instanceof HTMLButtonElement && el.contains(a)) a.blur();
     });
     this.board.el.addEventListener('focusin', (e) => {
       const el = (e.target as Element).closest<HTMLElement>('.piece:not(.idea)');
@@ -169,14 +172,13 @@ export class Plan implements Room {
     const { book } = this;
     const { show } = this.frame;
     if (!book) return;
-    if (book.look()) this.draw();
+    if (book.look() || this.note.hidden === book.off) this.draw();
     if (this.painted !== show.plan) {
       this.painted = show.plan;
       this.board.tint = painter(show.plan);
       this.board.repaint();
       this.over.set(book.map, show.plan, book.clips);
     }
-    this.note.hidden = !book.off;
   }
 
   /** Something in the book has changed. */
@@ -281,6 +283,7 @@ export class Plan implements Room {
   private take(idea: Clip) {
     const { book } = this;
     if (!book) return;
+    this.tryout.clear();
     const next = accept(book.kept, [idea]);
     const fresh = next.filter((c) => !book.kept.includes(c));
     book.keep(next);
@@ -438,6 +441,22 @@ export class Plan implements Room {
       },
     });
     openMenu(this.bMore, list, 'More');
+  }
+  /** What can be done with a piece, right where the mouse is. */
+  private context(id: number, x: number, y: number) {
+    const { book } = this;
+    if (!book) return;
+    if (!this.picked.has(id)) this.pick([id]);
+    const c = this.one;
+    const s = c && book.grid.section((c.t + c.end) / 2);
+    const at = h('i', { style: { position: 'fixed', left: `${x}px`, top: `${y}px` } });
+    document.body.append(at);
+    openMenu(at, [
+      ...(c && s && alone(c.row) && (Math.abs(c.t - s.start) > 0.05 || Math.abs(c.end - s.end) > 0.05) ? [{ label: `Fill the whole ${SECTION[s.kind].toLowerCase()}`, note: spanText(book.grid, { t: s.start, end: s.end }), run: () => book.keep(put(book.kept, { ...c, t: s.start, end: s.end })) }] : []),
+      { label: 'Copy', run: () => this.copy() },
+      { label: 'Duplicate', run: () => this.duplicate() },
+      { label: 'Delete', run: () => this.remove() },
+    ], 'Piece', () => at.remove());
   }
   private cameras() {
     const { director, world } = this.frame.show;

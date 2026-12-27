@@ -79,7 +79,11 @@ export class Piece {
   /** Which strip of its row it lies on. */
   lay(y: number, tall: number) {
     if (y !== this.y) this.el.style.top = px((this.y = y));
-    if (tall !== this.tall) this.el.style.height = px((this.tall = tall));
+    if (tall === this.tall) return;
+    this.el.style.height = px((this.tall = tall));
+    this.el.style.setProperty('--tall', px(tall));
+    // Lower than this no name can be read: then its sign has to do.
+    this.el.classList.toggle('flat', tall < 14);
   }
 }
 

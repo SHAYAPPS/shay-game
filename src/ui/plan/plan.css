@@ -19,14 +19,19 @@
 .plan-side { position: relative; background: #1b1a19; border-right: 1px solid rgb(246 244 239 / 0.14); overflow: hidden; }
 .plan-corner { position: absolute; right: 4px; top: 1px; display: flex; height: calc(var(--ruler) - 2px); }
 .plan-corner .ic { width: 34px; height: 100%; }
-.plan-name { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 8px 1px var(--edge); border-top: 1px solid rgb(246 244 239 / 0.09); font: 700 19px/1 var(--display); color: var(--ink2); white-space: nowrap; transition: top 0.16s, height 0.16s; }
+.plan-name { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 8px 1px var(--edge); border-top: 1px solid rgb(246 244 239 / 0.09); font: 700 19px/1 var(--display); color: var(--ink2); white-space: nowrap; }
 
 .plan-scroll { position: relative; overflow: hidden; touch-action: none; cursor: default; }
 .plan-long { position: relative; height: 100%; min-width: 100%; }
 .plan-lines { position: sticky; left: 0; display: block; pointer-events: none; }
 .plan-ruler { position: absolute; inset: 0 0 auto; height: var(--ruler); cursor: ew-resize; }
 .plan-ruler:focus-visible { outline-offset: -2px; }
-.plan-row { position: absolute; left: 0; right: 0; border-top: 1px solid rgb(246 244 239 / 0.09); transition: top 0.16s, height 0.16s; }
+.plan-row { position: absolute; left: 0; right: 0; border-top: 1px solid rgb(246 244 239 / 0.09); }
+
+.plan-hollow { position: sticky; left: 0; width: fit-content; max-width: 100%; height: 100%; margin: 0; padding: 0 12px; display: flex; align-items: center; font-size: 14px; color: rgb(246 244 239 / 0.42); white-space: nowrap; pointer-events: none; }
+.plan-name, .plan-row { transition: top 0.16s, height 0.16s, background 0.16s, color 0.16s; }
+.plan-name.aim { background: var(--ink); color: #111; }
+.plan-row.aim { background: rgb(246 244 239 / 0.08); }
 
 /* Where the song is. */
 .plan-now { position: absolute; left: -1px; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.55); pointer-events: none; z-index: 6; will-change: transform; }
@@ -45,18 +50,19 @@
 .piece { position: absolute; border-radius: 2px; cursor: grab; z-index: 2; outline-offset: 1px; -webkit-tap-highlight-color: transparent; }
 .tape { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.055) 0 1px, transparent 1px 3px), linear-gradient(rgb(255 255 255 / 0.14), transparent 30%, rgb(0 0 0 / 0.13)), var(--led); color: #14130f; clip-path: polygon(1px 0, 3px 17%, 0 34%, 2.5px 52%, 0.5px 70%, 3px 87%, 1px 100%, calc(100% - 2px) 100%, calc(100% - 0.5px) 84%, calc(100% - 3px) 67%, calc(100% - 0.5px) 48%, calc(100% - 2.5px) 31%, 100% 14%, calc(100% - 2px) 0); }
 .tag { position: sticky; left: 0; display: flex; align-items: center; gap: 6px; width: fit-content; max-width: 100%; height: 100%; padding: 0 8px 0 6px; overflow: hidden; white-space: nowrap; pointer-events: none; }
-.tag b { font: 800 19px/1 var(--display); overflow: hidden; text-overflow: ellipsis; padding-bottom: 1px; }
+.tag b { font: 800 min(19px, calc(var(--tall) * 0.86))/1 var(--display); overflow: hidden; padding-bottom: 1px; }
 .tag small { flex: none; font: 650 12px/1 var(--text); opacity: 0.75; }
 .tag small:empty { display: none; }
 .tag .thumb { flex: none; height: 100%; aspect-ratio: 16 / 9; margin-left: -6px; overflow: hidden; clip-path: polygon(3px 0, 0 17%, 3px 34%, 0 52%, 3px 70%, 0 87%, 3px 100%, 100% 100%, 100% 0); }
 .thumb .pic, .shot .pic, .scene .pic { display: block; width: 100%; height: 100%; object-fit: cover; background-size: cover; background-position: 50%; }
 .sign { flex: none; height: min(17px, 84%); aspect-ratio: 1; }
 .piece[data-row="tint"] .tape { background: repeating-linear-gradient(90deg, rgb(0 0 0 / 0.055) 0 1px, transparent 1px 3px), linear-gradient(rgb(255 255 255 / 0.1), transparent 30%, rgb(0 0 0 / 0.16)), var(--paint); }
-.piece[data-row="tint"] .tag b { padding: 2px 6px 3px; border-radius: 2px; background: rgb(15 14 14 / 0.78); color: var(--ink); font-size: 17px; }
+.piece[data-row="tint"] .tag b { padding: 2px 6px 3px; border-radius: 2px; background: rgb(15 14 14 / 0.78); color: var(--ink); font-size: min(17px, calc(var(--tall) * 0.72)); }
 .piece.short .tag small { display: none; }
 .piece.slim .tag { padding: 0; justify-content: center; width: 100%; }
 .piece.slim .tag :is(b, small) { display: none; }
 .piece.slim .thumb { margin: 0; aspect-ratio: auto; width: 100%; }
+.piece.flat .tag :is(b, small) { display: none; }
 .piece.least { z-index: 3; }
 /* Lights that come up softly, and a mark for every bang. */
 .piece.eases .tape::after { content: ""; position: absolute; inset: 0 auto 0 0; width: min(var(--step), 60%); background: linear-gradient(90deg, rgb(15 14 14 / 0.75), transparent); pointer-events: none; }
@@ -76,6 +82,7 @@
 .piece.held .tape { filter: brightness(1.1); }
 .piece.new .tape { animation: stick 0.26s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
 @keyframes stick { from { transform: scale(1.12) rotate(-1.4deg); filter: brightness(1.7); } }
+body.plan-carrying .piece { pointer-events: none; }
 body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.14s; }
 
 /* What the crew would do. */
@@ -150,7 +157,7 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 .field input[type="range"] { width: 116px; height: 36px; }
 .field output { min-width: 40px; font-variant-numeric: tabular-nums; }
 .field select { height: 34px; padding: 0 8px; border: 1px solid var(--line); border-radius: 5px; background: #100f0f; }
-.field input[type="text"] { width: 280px; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 5px; background: #100f0f; font-size: 16px; }
+.field input[type="text"] { user-select: text; -webkit-user-select: text; width: 280px; height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 5px; background: #100f0f; font-size: 16px; }
 .field input[type="color"] { appearance: none; -webkit-appearance: none; width: 34px; height: 30px; padding: 0; border: 0; border-radius: 4px; background: none; cursor: pointer; }
 .field input[type="color"]::-webkit-color-swatch-wrapper { padding: 0; }
 .field input[type="color"]::-webkit-color-swatch { border: 1.5px solid rgb(255 255 255 / 0.3); border-radius: 4px; }
@@ -160,7 +167,7 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 .pairs button[aria-checked="true"] { background: var(--ink); color: #111; }
 .doing { flex: none; display: flex; gap: 6px; }
 .doing .soft { min-height: 36px; padding: 0 12px 0 9px; gap: 6px; font-size: 15px; }
-.plan-swap { width: min(560px, calc(100vw - 24px)); max-height: min(52dvh, 420px); padding: 12px; }
+.plan-swap { width: min(396px, calc(100vw - 24px)); max-width: none; max-height: min(52dvh, 460px); padding: 12px; }
 .plan-swap:popover-open { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 10px; }
 .plan-swap .card { width: auto; min-height: 0; padding: 0; cursor: pointer; border-radius: 4px; }
 .plan-swap .card:hover, .plan-swap .card:focus-visible { background: none; }
@@ -255,7 +262,7 @@ body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving .pi
   .plan .long { display: none; }
   .plan .brief { display: inline; }
   .plan-corner { display: none; }
-  .tag b { font-size: 17px; }
+  .tag b { font-size: min(17px, calc(var(--tall) * 0.84)); }
   .plan-offer { padding: 8px 10px; gap: 8px; }
   .start { padding: 11px 14px 12px; }
   .start b { font-size: 21px; }

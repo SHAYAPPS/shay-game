@@ -201,6 +201,117 @@ async function desk() {
   await click('#word-plan');
   const again = await planning(it);
   same('in the room it is the same', await again.plan(), mine);
+  if (process.argv[3] === 'desk') return it.finish();
+  ok('no errors in the console', !it.errors.length, it.errors.slice(0, 3));
+  await it.browser.close();
+}
+
+// ================================================================ with a finger
+async function phone() {
+  const it = await open({ w: 390, h: 844, touch: true });
+  const { page, app, until } = it;
+  await page.tap('#begin');
+  await page.waitForFunction(() => window.headliner.phase === 'playing', null, { timeout: 60000 });
+  await app(() => window.studio.open('plan'));
+  const { plan, seen, at, card, piece } = await planning(it);
+  const cdp = await it.ctx.newCDPSession(page);
+  const touch = (type, ...points) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map((p, id) => ({ x: p.x, y: p.y, id })) });
+  /** One finger along a way; it rests `hold` milliseconds first. */
+  const swipe = async (from, to, { hold = 0, steps = 8, look = async () => {}, up = true } = {}) => {
+    await touch('touchStart', from);
+    if (hold) await pause(hold);
+    for (let i = 1; i <= steps; i++) {
+      await touch('touchMove', { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
+      await pause(16);
+    }
+    await pause(80);
+    const saw = await look();
+    if (up) await touch('touchEnd');
+    await pause(80);
+    return saw;
+  };
+  const x0 = () => app(() => window.studio.room.board.x);
+
+  await page.tap('.start:not(.main)');
+  await until('starting empty by touch', () => document.querySelector('.plan-offer').hidden);
+  ok('the panel leaves the larger part of an upright phone to the stage', await app(() => document.getElementById('studio').offsetHeight / innerHeight <= 0.605 && document.documentElement.scrollWidth <= innerWidth));
+  await app(() => { window.headliner.seek(window.t.time(41)); });
+  await until('the view goes along when the song jumps', () => { const b = window.studio.room.board; const x = window.t.x(41); return x > b.scroll.getBoundingClientRect().left && x < innerWidth; });
+  await pause(500);
+  await page.tap('#plan-tab-look');
+  const nova = await card('Supernova');
+  await page.touchscreen.tap(nova.x, nova.y);
+  same('a tap puts a card at the playhead', await plan(), ['Supernova 41-57']);
+  ok('and the shelf stays open for the next one', await app(() => document.querySelector('.plan-clip').hidden));
+
+  // -------------------------------------------------------------- looking around
+  const row = await at(43, 'wall');
+  let was = await x0();
+  await swipe({ x: 300, y: row.y }, { x: 160, y: row.y });
+  ok('one finger moves the song', (await x0()) > was + 100, `${Math.round((await x0()) - was)} px`);
+  await until('it rolls on and comes to rest', () => { const { board } = window.studio.room; const same = window.last === board.x; window.last = board.x; return same; });
+  const pps = await app(() => window.studio.room.board.pps);
+  const mid = await app(() => window.studio.room.board.timeAt(220));
+  await touch('touchStart', { x: 190, y: row.y }, { x: 250, y: row.y });
+  for (let i = 1; i <= 8; i++) {
+    await touch('touchMove', { x: 190 - i * 7, y: row.y }, { x: 250 + i * 7, y: row.y });
+    await pause(16);
+  }
+  await touch('touchEnd');
+  await pause(80);
+  ok('two fingers make it larger, around the place between them', await app(([p, t]) => { const { board } = window.studio.room; return board.pps > p * 1.8 && Math.abs(board.timeAt(220) - t) * board.pps < 12; }, [pps, mid]), await app(([p]) => (window.studio.room.board.pps / p).toFixed(2), [pps]));
+  await touch('touchStart', { x: 134, y: row.y }, { x: 306, y: row.y });
+  for (let i = 1; i <= 8; i++) {
+    await touch('touchMove', { x: 134 + i * 7, y: row.y }, { x: 306 - i * 7, y: row.y });
+    await pause(16);
+  }
+  await touch('touchEnd');
+  await app(() => window.studio.room.board.centre(window.t.time(44)));
+  await pause(100);
+  const free = await at(43, 'wall');
+  await page.touchscreen.tap(free.x + 2, free.y);
+  await pause(60);
+  same('a tap on an empty place goes there', await app(() => window.t.bar(window.headliner.position)), 43);
+
+  // -------------------------------------------------------------- moving
+  let p = await piece('Supernova');
+  const grab = { x: Math.max(p.x, 60) + 70, y: p.y };
+  was = await x0();
+  await swipe(grab, { x: grab.x - 60, y: grab.y });
+  ok('a finger on a piece that is not selected still moves the song', (await x0()) > was + 30 && (await plan())[0] === 'Supernova 41-57');
+  await app(() => window.studio.room.board.centre(window.t.time(44)));
+  await pause(400);
+  p = await piece('Supernova');
+  await page.touchscreen.tap(p.x + 80, p.y);
+  await until('a tap selects it, with its settings in place of the shelf', () => !document.querySelector('.plan-clip').hidden && document.querySelector('.piece.sel b').textContent === 'Supernova');
+  const step = (await at(43, 'look')).x - (await at(41, 'look')).x;
+  p = await piece('Supernova');
+  await swipe({ x: p.x + 80, y: p.y }, { x: p.x + 80 + step, y: p.y });
+  same('then a finger moves it', await plan(), ['Supernova 43-59']);
+  await page.tap('.plan-clip [aria-label="Done with this piece"]');
+
+  // -------------------------------------------------------------- from the shelf
+  await page.tap('#plan-tab-fx');
+  const flames = await card('Flames');
+  const spot = await at(42, 'fx');
+  const saw = await swipe(flames, spot, { look: async () => ({ seen: await seen('fx'), carried: await app(() => document.body.classList.contains('plan-carrying')) }) });
+  same('pulled upwards a card comes off the shelf', saw, { seen: ['flame 42-42.29'], carried: true });
+  same('and stays where it is let go', await plan('fx'), ['flame 42-42.29']);
+  await page.tap('.plan-clip [aria-label="Done with this piece"]');
+  const balls = await card('Fireballs');
+  await swipe(balls, { x: balls.x - 90, y: balls.y });
+  same('along the shelf the finger only scrolls it', await plan('fx'), ['flame 42-42.29']);
+  const jets = await card('CO₂ jets');
+  await swipe(jets, await at(44, 'fx'), { hold: 450 });
+  same('a long press takes a card in the hand, too', await plan('fx'), ['flame 42-42.29', 'co2 44-44.59']);
+  await page.tap('#plan-undo');
+  same('undo by touch', await plan('fx'), ['flame 42-42.29']);
+  p = await piece('flame');
+  await swipe({ x: p.x + p.w / 2, y: p.y }, { x: p.x + p.w / 2 + step, y: p.y }, { hold: 480 });
+  same('a long press on a piece picks it up', await plan('fx'), ['flame 44-44.29']);
   await it.finish();
 }
-await desk();
+
+const which = process.argv[3];
+if (which !== 'phone') await desk();
+if (which !== 'desk') await phone();

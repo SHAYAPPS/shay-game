@@ -77,7 +77,7 @@ export class Board {
     this.rows = ROWS.map(({ row, name }) => ({
       row,
       el: h('div', { class: 'plan-row', role: 'group', 'aria-label': name, 'data-row': row }),
-      name: h('div', { class: 'plan-name', 'data-row': row }, h('span', { class: 'long' }, name), h('span', { class: 'short', 'aria-hidden': 'true' }, SHORT[row])),
+      name: h('div', { class: 'plan-name', 'data-row': row }, h('span', { class: 'long' }, name), h('span', { class: 'brief', 'aria-hidden': 'true' }, SHORT[row])),
       lanes: 1,
       top: 0,
       tall: 0,

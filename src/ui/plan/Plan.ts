@@ -21,6 +21,9 @@ import { barText, titleOf } from './words';
 /** Settings that are not there any more must not be kept as empty places. */
 const clean = (c: Clip): Clip => Object.fromEntries(Object.entries(c).filter(([, v]) => v !== undefined)) as unknown as Clip;
 
+/** A phone held upright; the style sheet asks the same. */
+const UPRIGHT = '(max-width: 599px) and (max-aspect-ratio: 1/1)';
+
 /** Where the lights of a song are planned: the song from left to right, and a shelf full of ready-made things to put on it. */
 export class Plan implements Room {
   readonly name = 'plan';
@@ -102,7 +105,7 @@ export class Plan implements Room {
     // How much of the panel the header takes, so that all of it together is as high as it should be.
     new ResizeObserver(() => this.body.isConnected && this.body.style.setProperty('--head', `${this.body.offsetTop}px`)).observe(this.body);
     this.tools = h('div', { class: 'plan-tools' });
-    const narrow = matchMedia('(max-width: 560px)');
+    const narrow = matchMedia(UPRIGHT);
     const settle = () => {
       (narrow.matches ? this.bar : this.tools).append(this.bUndo, this.bRedo, this.bHints, this.bAll);
       this.board.zooms(narrow.matches ? this.bar : null);
@@ -423,7 +426,8 @@ export class Plan implements Room {
       { label: 'Play the automatic show', note: 'What you have planned is kept', checked: book.off, run: () => show.useOwn(false) },
       null,
     );
-    if (matchMedia('(max-width: 560px)').matches) list.push({ label: 'Camera', note: 'Where you see the stage from', run: () => this.cameras() });
+    if (book.begun && this.hints && book.ideas.length) list.push({ label: 'Use all recommendations', note: `${book.ideas.length} pieces, wherever nothing is planned yet`, run: () => this.takeAll() });
+    if (matchMedia(UPRIGHT).matches) list.push({ label: 'Camera', note: 'Where you see the stage from', run: () => this.cameras() });
     list.push({ label: 'New recommendations', note: 'Another design for this song. Your own pieces stay', run: () => void show.restage().then(() => ui.toast('The crew has thought of something new')) });
     if (book.kept.length) list.push({
       label: 'Clear everything',

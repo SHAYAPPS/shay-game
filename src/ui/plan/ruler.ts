@@ -36,7 +36,7 @@ export function drawRuler(g: CanvasRenderingContext2D, s: Sight) {
   const beatPx = grid.beatLen * pps;
   const barPx = grid.barLen * pps;
   /** On low screens names and numbers share one line. */
-  const low = top < 27;
+  const low = top < 32;
   const seen = partsOf(grid).filter((p) => p.end > from && p.start < to);
 
   // Every other part lies on slightly lighter ground.

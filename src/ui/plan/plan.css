@@ -20,7 +20,7 @@
 .plan-corner { position: absolute; right: 4px; top: 1px; display: flex; height: calc(var(--ruler) - 2px); }
 .plan-corner .ic { width: 34px; height: 100%; }
 .plan-name { position: absolute; left: 0; right: 0; display: flex; align-items: center; padding: 0 8px 1px var(--edge); border-top: 1px solid rgb(246 244 239 / 0.09); font: 700 19px/1 var(--display); color: var(--ink2); white-space: nowrap; transition: top 0.16s, height 0.16s; }
-.plan-name .short { display: none; }
+
 .plan-scroll { position: relative; overflow: hidden; touch-action: none; cursor: default; }
 .plan-long { position: relative; height: 100%; min-width: 100%; }
 .plan-lines { position: sticky; left: 0; display: block; pointer-events: none; }
@@ -89,8 +89,8 @@ body:not(.plan-carrying, .plan-moving) .piece { transition: top 0.14s, height 0.
 .piece.idea:hover .tape { filter: none; border-style: solid; }
 
 /* ------------------------------------------------------------ how to begin */
-.plan-offer { position: absolute; inset: var(--ruler) 0 0 var(--names); display: flex; align-items: center; justify-content: center; gap: 14px; padding: 10px 18px; background: rgb(15 14 14 / 0.62); z-index: 9; }
-.start { flex: 0 1 330px; min-width: 0; padding: 15px 20px 16px; border-radius: 6px; background: rgb(58 55 52 / 0.97); text-align: left; box-shadow: 0 10px 34px rgb(0 0 0 / 0.55); transition: background 0.15s, transform 0.1s; }
+.plan-offer { position: absolute; inset: var(--ruler) 0 0 var(--names); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 340px); align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; background: rgb(15 14 14 / 0.62); z-index: 9; }
+.start { min-width: 0; padding: 15px 20px 16px; border-radius: 6px; background: rgb(58 55 52 / 0.97); text-align: left; box-shadow: 0 10px 34px rgb(0 0 0 / 0.55); transition: background 0.15s, transform 0.1s; }
 .start b { display: block; font: 800 27px/1 var(--display); }
 .start span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.3; color: var(--ink2); }
 .start:hover { background: rgb(76 72 68); }
@@ -175,19 +175,112 @@ body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--st
 body.plan-carrying, body.plan-carrying *, body.plan-moving, body.plan-moving .piece { cursor: grabbing !important; }
 
 /* ------------------------------------------------------------ smaller windows */
+.plan .brief { display: none; }
 @media (max-width: 1240px) {
-  .fields { gap: 16px; }
-  .plan-clip { gap: 16px; }
+  .plan-clip, .fields { gap: 16px; }
   .plan-clip .doing .soft span { display: none; }
   .plan-clip .doing .soft { padding: 0 9px; }
 }
+@media (max-width: 900px) {
+  #plan-all { display: none; }
+}
 @media (max-height: 800px) {
-  .plan { --over: 35px; --ruler: 31px; --tabs: 37px; --cards: 84px; --shot: 101px; }
+  .plan { --over: 35px; --ruler: 33px; --tabs: 37px; --cards: 84px; --shot: 101px; }
   .plan-tab { min-height: 31px; font-size: 15.5px; }
-    .card b { margin-top: 3px; font-size: 18px; }
+  .card b { margin-top: 3px; font-size: 18px; }
   .kind { width: 23px; }
   .kind span { font-size: 13px; }
   .crew > div { padding: 7px 12px; }
   .crew b { font-size: 22px; }
   .crew p { font-size: 13.5px; line-height: 1.24; }
+}
+
+/* Low windows: the shelf stands beside the timeline, so that the rows stay high enough to grab things. */
+@media (max-height: 640px) and (min-aspect-ratio: 1/1) {
+  .plan { --over: 34px; --ruler: 25px; --side-w: 362px; grid-template: var(--over) minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "over shelf" "time shelf"; }
+  .plan-over { margin-right: 14px; }
+  .plan-shelf { grid-template: minmax(0, 1fr) / max-content minmax(0, 1fr); border: solid rgb(246 244 239 / 0.14); border-width: 1px 0 0 1px; }
+  .plan-top { display: block; padding: 0; background: #1b1a19; }
+  .plan-tabs { flex-direction: column; align-items: stretch; gap: 1px; height: 100%; padding: 5px; overflow: hidden auto; }
+  .plan-tab { min-height: 0; flex: 1 0 28px; max-height: 38px; padding: 0 9px; text-align: left; font-size: 15px; }
+  .plan-hint { display: none; }
+  .plan-cards { --side: 1; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: start; gap: 9px 10px; padding: 9px var(--edge) 12px 10px; overflow: hidden auto; touch-action: pan-y; }
+  .card { width: auto; }
+  .kind { grid-column: 1 / -1; width: auto; height: 20px; justify-items: start; padding-left: 9px; clip-path: polygon(2px 0, 0 30%, 3px 55%, 0.5px 100%, calc(100% - 2px) 100%, 100% 62%, calc(100% - 3px) 34%, calc(100% - 1px) 0); }
+  .kind:not(:first-child) { margin-left: 0; }
+  .kind span { writing-mode: horizontal-tb; transform: none; font-size: 15px; }
+  .crew { grid-column: 1 / -1; width: auto; }
+  .crew > div { height: auto; padding: 8px 11px 9px; }
+  .crew i { display: block; margin: 1px 0 0; }
+}
+
+/* Phones on their side: no overview, and the settings take the place of the shelf. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .plan { --ruler: 22px; --names: calc(max(8px, env(safe-area-inset-left)) + 46px); --side-w: clamp(212px, 31vw, 300px); grid-template: minmax(0, 1fr) / minmax(0, 1fr) var(--side-w); grid-template-areas: "time shelf"; }
+  .plan-over { display: none; }
+  .plan-tabs { padding: 3px; }
+  .plan-tab { flex-basis: 30px; padding: 0 7px; font-size: 14px; }
+  .plan-cards { gap: 7px 8px; padding: 6px max(8px, env(safe-area-inset-right)) 10px 8px; }
+  .card b { margin-top: 2px; font-size: 15.5px; }
+  .shot em { left: 2px; bottom: 2px; padding: 0 4px 1px; font-size: 12.5px; }
+  .crew > div { padding: 5px 9px 6px; }
+  .crew b { font-size: 19px; }
+  .crew :is(i, p) { display: none; }
+}
+/* Phones held upright. */
+@media (max-width: 599px) and (max-aspect-ratio: 1/1) {
+  .plan { --over: 32px; --ruler: 27px; --names: 54px; --tabs: 40px; --cards: 94px; --shot: 110px; grid-template: var(--over) 40px minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "over" "bar" "time" "shelf"; height: calc(60dvh - var(--head) - env(safe-area-inset-bottom)); }
+  .plan-over { margin: 0 12px 2px; }
+  .plan-bar { grid-area: bar; display: flex; align-items: center; justify-content: space-between; padding: 0 6px 2px; }
+  .plan-bar .ic { width: 48px; height: 38px; }
+  .plan-tabs { padding: 0 6px; }
+  .plan-top { padding: 0; }
+  .plan-hint { display: none; }
+  .plan-tab { min-height: 34px; }
+  .plan-cards { gap: 10px; padding-inline: 12px; }
+  .crew { width: 252px; }
+  .crew > div { padding: 6px 11px; }
+  .crew b { font-size: 22px; }
+  .crew p { margin-top: 2px; font-size: 13.5px; line-height: 1.22; }
+  #studio:has(.plan) #studio-camera { display: none; }
+  .plan-offer { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); }
+}
+@media (max-width: 599px) and (max-aspect-ratio: 1/1) and (max-height: 720px) {
+  .plan { --ruler: 24px; --cards: 80px; --shot: 92px; grid-template: 38px minmax(0, 1fr) auto / minmax(0, 1fr); grid-template-areas: "bar" "time" "shelf"; }
+  .plan-over { display: none; }
+}
+/* Both of them. */
+@media (max-height: 500px) and (min-aspect-ratio: 1/1), (max-width: 599px) and (max-aspect-ratio: 1/1) {
+  .plan-name { padding: 0 2px 1px max(8px, env(safe-area-inset-left)); font-size: 16px; }
+  .plan .long { display: none; }
+  .plan .brief { display: inline; }
+  .plan-corner { display: none; }
+  .tag b { font-size: 17px; }
+  .plan-offer { padding: 8px 10px; gap: 8px; }
+  .start { padding: 11px 14px 12px; }
+  .start b { font-size: 21px; }
+  .start span { margin-top: 3px; font-size: 13.5px; }
+  body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--studio, 400px) + 14px); }
+  .plan-clip { position: relative; inset: auto; grid-area: shelf; z-index: 4; height: auto; flex-wrap: wrap; align-content: flex-start; gap: 4px 14px; padding: 4px 12px 8px; background: var(--pane); overflow: hidden auto; animation: none; }
+  .plan-clip .who { flex: 1 1 auto; max-width: none; min-width: 0; }
+  .plan-clip .who .ic { width: 44px; height: 38px; }
+  .plan-clip .doing .soft { min-height: 38px; padding: 0 11px; }
+  .fields { flex: 1 1 100%; flex-wrap: wrap; gap: 4px 18px; order: 3; }
+  .field { min-height: 40px; }
+  .field.text, .field input[type="text"] { width: 100%; }
+}
+@media (max-height: 500px) and (min-aspect-ratio: 1/1) {
+  .plan-clip { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 2px; padding: 2px max(8px, env(safe-area-inset-right)) 6px 6px; border: solid rgb(246 244 239 / 0.14); border-width: 1px 0 0 1px; }
+  .plan-clip .who { flex: none; margin-left: -6px; }
+  .plan-clip .who > div { flex-direction: column; gap: 1px; }
+  .plan-clip .who b { max-width: 100%; font-size: 20px; }
+  .plan-clip .who span { font-size: 12.5px; line-height: 1.1; }
+  .fields { flex: none; flex-direction: column; align-items: stretch; flex-wrap: nowrap; order: 0; padding-left: 4px; }
+  .field { min-height: 36px; font-size: 14px; }
+  .field > span { flex: 1 0 auto; }
+  .field input[type="range"] { flex: 1 1 60px; width: 60px; min-width: 0; }
+  .field output { min-width: 36px; }
+  .pairs button { padding: 0 8px; }
+  .doing { justify-content: space-between; margin-top: auto; }
+  .doing .soft { flex: 1; justify-content: center; }
 }

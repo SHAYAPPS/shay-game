@@ -11,14 +11,15 @@ import type { Tryout } from './tryout';
 import { advice, barText, spanText } from './words';
 
 type Tab = 'part' | 'moments' | 'look' | 'tint' | 'laser' | 'flash' | 'fx' | 'wall';
-const TABS: [Tab, string][] = [
-  ['part', 'For this part'],
+/** With a shorter name for where there is little room. */
+const TABS: [Tab, string, string?][] = [
+  ['part', 'For this part', 'This part'],
   ['moments', 'Moments'],
   ['look', 'Lights'],
   ['tint', 'Colours'],
   ['laser', 'Lasers'],
   ['flash', 'Flashes'],
-  ['fx', 'Fire and confetti'],
+  ['fx', 'Fire and confetti', 'Fire'],
   ['wall', 'Screens'],
 ];
 
@@ -51,8 +52,8 @@ export class Shelf {
   private t = 0;
 
   constructor(private readonly tryout: Tryout, private readonly ask: Shelves) {
-    for (const [id, name] of TABS) {
-      const b = h('button', { type: 'button', class: 'plan-tab', id: `plan-tab-${id}`, role: 'tab', 'aria-controls': 'plan-cards', onclick: () => this.open(id) }, name);
+    for (const [id, name, brief] of TABS) {
+      const b = h('button', { type: 'button', class: 'plan-tab', id: `plan-tab-${id}`, role: 'tab', 'aria-label': name, 'aria-controls': 'plan-cards', onclick: () => this.open(id) }, brief ? [h('span', { class: 'long' }, name), h('span', { class: 'brief' }, brief)] : name);
       this.buttons.set(id, b);
       this.tabs.append(b);
     }
@@ -162,10 +163,10 @@ export class Shelf {
     this.cards.classList.toggle('advice', tab === 'part');
   }
 
-  /** `place` says where the crew would put it. */
-  private card(load: Load, place = '') {
+  /** `place` says where the crew would put it, in long and in short. */
+  private card(load: Load, [place, brief]: [string, string] = ['', '']) {
     const b = h('button', { type: 'button', class: 'card', style: { '--led': load.led }, 'aria-label': `${load.name}. ${place ? `${place}. ` : ''}${load.note}` },
-      h('span', { class: 'shot' }, load.face(), place ? h('em', null, place) : null),
+      h('span', { class: 'shot' }, load.face(), place ? h('em', null, h('span', { class: 'long' }, place), h('span', { class: 'brief' }, brief)) : null),
       h('b', { dir: 'auto' }, load.name),
     );
     this.loads.set(b, load);
@@ -205,7 +206,10 @@ export class Shelf {
     const say = advice(grid, this.t);
     if (!s || !say) return [];
     const note = h('div', { class: 'crew' }, h('div', null, h('b', null, say.title), h('i', null, say.where), h('p', null, say.text)));
-    const place = (c: { t: number; end: number }) => (c.end - c.t > grid.barLen * 1.5 ? spanText(grid, c) : barText(grid, c.t));
+    const place = (c: { t: number; end: number }): [string, string] => {
+      const text = c.end - c.t > grid.barLen * 1.5 ? spanText(grid, c) : barText(grid, c.t);
+      return [text, text.replace(/, beat.*/, '').replace(/Bars (\d+) to /, '$1–')];
+    };
     const list = picks(grid, book.recommended, this.t).filter((p) => p.item.what !== WORDS);
     const some = (first: boolean) => list.filter((p) => p.first === first).map((p) => this.card(pickLoad(p, book, this.tryout), place(p.clip)));
     const scenes = momentsFor(s.kind).map((m) => this.card(momentLoad(m, book, this.tryout, s.start, true), place({ t: s.start, end: room(grid, m, s.start) })));

@@ -118,7 +118,7 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
   for (const c of row('fx')) fx.push(...shots(grid, c));
   fx.sort((a, b) => a.t - b.t);
   const holds: Hold[] = row('flash').map((c) => ({ t: c.t, end: c.end, what: c.what as FlashKind, power: c.power ?? 1 }));
-  return { seed: auto.seed, style: auto.style, cues, fx, palettes: auto.palettes, words: auto.words, holds };
+  return { seed: auto.seed, style: auto.style, cues, fx, palettes: auto.palettes, words: auto.words, own: true, holds };
 }
 
 /** Everything one clip of fire or paper sets off. */

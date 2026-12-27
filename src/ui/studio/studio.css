@@ -1,6 +1,8 @@
 /* The studio: a desk at the lower edge of the screen, with the stage above it. */
 #studio { position: fixed; inset: auto 0 0; font: 500 16px/1.35 var(--text); color: var(--ink); background: var(--pane); box-shadow: 0 -1px 0 rgb(246 244 239 / 0.14), 0 -22px 60px rgb(0 0 0 / 0.55); padding-bottom: env(safe-area-inset-bottom); user-select: none; -webkit-user-select: none; max-height: 100dvh; display: flex; flex-direction: column; animation: desk-in 0.28s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @keyframes desk-in { from { transform: translateY(40px); opacity: 0; } }
+/* The player is still fading out on top of the desk when the first press comes. */
+body.in-studio #ui .dock > * { pointer-events: none; }
 body.in-studio #ui .toasts { bottom: calc(var(--studio, 400px) + 14px); }
 .studio-head { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px; padding: 7px var(--edge) 5px; }
 .studio-song { display: flex; align-items: center; gap: 8px; min-width: 0; margin-left: -8px; }

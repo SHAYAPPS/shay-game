@@ -56,6 +56,10 @@ await app(() => {
 const now = () => app(() => { const r = window.headliner.world.runner; return { look: r.cue?.look.name, colours: r.pal.name, laser: r.lasers.filter((l) => l.lv > 0.3).map((l) => l.kind), dark: r.master < 0.2 }; });
 await until('clips are on stage at once', () => window.headliner.world.runner.cue?.look.name === 'Vortex' && window.headliner.world.runner.lasers.some((l) => l.kind === 'tunnel' && l.lv > 0.3));
 same('with their colours', (await now()).colours, 'Emerald');
+await app(() => window.headliner.set('colours', 'Acid'));
+await pause(200);
+same('which win over the colours for every automatic show', (await now()).colours, 'Emerald');
+await app(() => window.headliner.set('colours', 'auto'));
 await app(() => window.headliner.seek(31));
 await until('a planned blackout is dark', () => window.headliner.world.runner.master < 0.1);
 await app(() => window.headliner.seek(60));

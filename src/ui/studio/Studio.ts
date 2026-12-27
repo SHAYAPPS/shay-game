@@ -41,6 +41,8 @@ export class Studio implements Frame {
       this.body,
     );
     document.getElementById('ui')!.before(this.el);
+    // A mouse click up here should not leave the space bar stuck on a button.
+    this.el.querySelector('header')!.addEventListener('click', (e) => e.detail > 0 && document.activeElement instanceof HTMLButtonElement && document.activeElement.blur());
     window.addEventListener('keydown', (e) => this.key(e, true));
     window.addEventListener('keyup', (e) => this.key(e, false));
     window.addEventListener('blur', () => this.room?.letGo());
@@ -123,7 +125,8 @@ export class Studio implements Frame {
     const name = this.wantsRoom;
     if (!name || !this.on) return;
     const busy = show.phase === 'loading' || show.phase === 'between';
-    if (busy || this.coming) return this.wait();
+    // Between two songs a desk that is being played stays where it is, and says itself what comes next.
+    if (busy || this.coming) return this.room?.name === 'hand' && !this.coming ? undefined : this.wait();
     if (name === 'plan' && !show.map) {
       this.ui.toast(show.track && show.duration > 15 * 60 ? 'Only songs of up to fifteen minutes can be planned.' : 'This song is not on stage yet. Try again in a moment.');
       return this.go(null);

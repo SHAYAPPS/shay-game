@@ -47,6 +47,8 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
   const marks: number[] = [0, D];
   for (const c of [...looks, ...tints, ...walls]) marks.push(c.t, Math.min(D, c.end));
   for (const s of map.sections) marks.push(s.start);
+  // The screens go on by themselves where nobody has chosen a picture, so they change where the automatic show does.
+  for (const c of auto.cues) marks.push(c.t);
   const lively = (c: Clip) => ['Big moments', 'Grooves'].includes(itemOf('look', c.what)?.shelf ?? '');
   // Long looks answer themselves every four bars, or they would grow stale.
   for (const c of looks) if (lively(c)) for (let k = 1; k < 64; k++) {
@@ -71,7 +73,7 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
     const si = Math.max(0, map.sections.findIndex((s) => mid >= s.start && mid < s.end));
     const s = map.sections[si] as Section | undefined;
     const q = cueAt(auto, a);
-    const part = L && lively(L) ? Math.round((grid.beat(a) - grid.beat(L.t)) / (4 * map.meter) - 0.2) : 0;
+    const part = L && lively(L) ? Math.max(0, Math.floor((grid.beat(a) - grid.beat(L.t)) / (4 * map.meter) + 0.05)) : 0;
     const big = L ? itemOf('look', L.what)?.shelf === 'Big moments' : false;
     const fresh = L?.id !== before.look?.id;
     const fade = i === 0 ? 0 : fresh ? (L ? (L.fade ?? softness(L.what)) : 1) : T?.id !== before.tint?.id ? 1 : L && part && Math.abs(a - grid.bars(L.t, 4 * part)) < 0.05 ? (big ? 0.25 : 2) : 1;
@@ -86,7 +88,7 @@ export function direct(map: SongMap, clips: Clip[], auto: ShowPlan, was: ShowPla
       cues.push(same);
       continue;
     }
-    let look = DARK;
+    let look = q ? { ...DARK, screens: q.look.screens } : DARK;
     if (L) {
       const e = s?.energy ?? 0.7;
       look = hold(lookNamed(L.what, e, L.id), L.power ?? 1);

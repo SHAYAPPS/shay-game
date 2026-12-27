@@ -96,7 +96,37 @@ const fx = {
   comet: fire([['comet', 'all', 1, 0.3, 0, 0.6, 3]], 'Gold', cam(-37, 5, -10, 4, 18, -40, 54), { size: [320, 180], bloom: 2.4 }),
 };
 
-const RECIPES = { look: (n) => ({ fn: 'shot', o: { light: n, ...look[n] } }), fx: (n) => ({ fn: 'shot', o: fx[n] ?? {} }), wall: () => null, moment: () => null };
+/** Where the parts of the house songs begin that the moments are put into, and how long a bar is there. */
+const PART = { drop: ['afterglow', 75.03, 1.875], fast: ['breaker', 110.37, 1.379], disco: ['neon-avenue', 46.18, 2.3077], last: ['neon-avenue', 129.26, 2.3077], slow: ['hold-the-light', 51.92, 3.243], break: ['afterglow', 120.03, 1.875], build: ['afterglow', 60.03, 1.875], long: ['breaker', 88.3, 1.379], verse: ['afterglow', 15.03, 1.875], soft: ['hold-the-light', 77.86, 3.243], first: ['neon-avenue', 0.003, 2.3077], end: ['hold-the-light', 168.67, 3.243] };
+const LOW = cam(0, 7.6, 24, 0, 17, -50, 46);
+const CROWD = cam(-7, 2.3, 14, 0, 15, -45, 54);
+/** Each moment as it really is in a song: which part, how many bars into it, and from where. */
+const moment = {
+  drop: ['drop', 0.2, LOW],
+  ice: ['disco', 4.4, CROWD],
+  techno: ['fast', 9.3, FRONT],
+  fire: ['disco', 0.22, LOW],
+  lasers: ['break', 9, CROWD],
+  white: ['drop', 0.35, { ...HANDS, look: [0, 14, -40], fov: 58 }],
+  sing: ['slow', 4.2, CROWD],
+  party: ['last', 0.5, { ...HANDS, look: [0, 14, -40], fov: 58 }, { size: [480, 270] }],
+  finale: ['last', 15.45, cam(0, 9, 30, 0, 30, -60, 52), { size: SMALL, run: 9 }],
+  build: ['build', 7.4, LOW],
+  breath: ['long', 14.1, FRONT],
+  drive: ['verse', 9.5, LOW],
+  phones: ['soft', 4.2, cam(0, 9, -52, 0, 9, 10, 62), { run: 8 }],
+  north: ['break', 6, cam(0, 16, 62, 0, 34, -60, 46), { run: 9 }],
+  open: ['first', 4.12, LOW],
+  bye: ['end', 1.1, LOW, { size: SMALL }],
+};
+const during = (id) => {
+  const [part, bar, view, o] = moment[id] ?? ['drop', 0.5, LOW];
+  const [song, from, len] = PART[part];
+  const t = from + bar * len;
+  return { fn: 'song', args: [song, t, 'x'], o: { moment: id, from: from + 0.001, run: Math.min(5, t), words: false, ...view, ...o } };
+};
+
+const RECIPES = { look: (n) => ({ fn: 'shot', o: { light: n, ...look[n] } }), fx: (n) => ({ fn: 'shot', o: fx[n] ?? {} }), wall: () => null, moment: during };
 
 // ---------------------------------------------------------------- the camera
 /** Runs in the page: stage something, then make the picture small. Averaged as light, thin beams keep their strength. */

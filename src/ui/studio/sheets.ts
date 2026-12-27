@@ -11,5 +11,11 @@ export const SHEETS: Partial<Record<string, { file: string; cols: number; rows: 
     "cols": 7,
     "rows": 3,
     "names": ["strobe", "blind", "white", "black", "fan", "sheet", "tunnel", "grid", "scan", "burst", "cage", "wave", "flame", "fireball", "co2", "spark", "waterfall", "confetti", "streamer", "firework", "comet"]
+  },
+  "moment": {
+    "file": "moment-b4770e.webp",
+    "cols": 4,
+    "rows": 4,
+    "names": ["drop", "ice", "techno", "fire", "lasers", "white", "sing", "party", "finale", "build", "breath", "drive", "phones", "north", "open", "bye"]
   }
 };

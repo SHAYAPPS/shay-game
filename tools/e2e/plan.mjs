@@ -187,6 +187,8 @@ async function desk() {
   await app(() => window.headliner.seek(window.t.time(41)));
   await page.click('.plan-cards .card >> text=Mix your own');
   await page.locator('.plan-clip input[type="color"]').first().evaluate((el) => { el.value = '#ff0000'; el.dispatchEvent(new Event('input')); el.dispatchEvent(new Event('change')); });
+  const mix = await app(() => { const e = document.querySelector('.piece[data-row="tint"].sel'); return { name: e.querySelector('b').textContent, colours: getComputedStyle(e.querySelector('.tape')).backgroundImage.split('linear-gradient(').filter((q) => q.startsWith('to top') || /rgb/.test(q)).at(-1).match(/rgba?\([^)]*\)/g).filter((v, i, l) => l.indexOf(v) === i).length }; });
+  same('all three lie beside each other on the tape, under a name of their own', mix, { name: 'Own mix', colours: 3 });
   await until('own colours are on stage', () => { const c = window.headliner.world.runner.pal.c[0]; return c[0] > 0.9 && c[1] < 0.05 && c[2] < 0.05; });
   await page.keyboard.press('Escape');
   await tab('wall');
@@ -242,6 +244,11 @@ async function crew() {
   await page.click('.plan-cards .card >> text=All of our picks');
   const whole = await plan();
   ok('one card brings everything the crew would do in this part', whole.length > 8 && whole.includes('Supernova 41-49') && whole.includes('Vortex 49-57') && !(await app(() => [...document.querySelectorAll('.piece.idea')].some((e) => { const c = window.studio.room.board.idea(Number(e.dataset.id)); return c.t > window.t.time(41) + 0.1 && c.end < window.t.time(57) - 0.1; }))), `${whole.length} pieces`);
+  const shares = () => app(() => [...document.querySelectorAll('.piece .tag small')].filter((e) => e.textContent && getComputedStyle(e).display !== 'none').map((e) => e.closest('.piece').classList.contains('sel')));
+  same('how much of a look is used is not said everywhere', await shares(), []);
+  await app(() => { const { book } = window.studio.room; window.studio.room.pick([book.kept.find((c) => c.what === 'Supernova').id]); });
+  same('but on the piece that is selected', await shares(), [true]);
+  await app(() => window.studio.room.pick([]));
   await page.keyboard.press('Control+z');
   const idea = await app(() => { const e = document.querySelector('.plan-row[data-row="look"] .idea[aria-label*="Supernova"]').getBoundingClientRect(); return { x: e.left + 50, y: e.top + e.height / 2 }; });
   await page.mouse.move(idea.x, idea.y);

@@ -258,7 +258,9 @@ function clear(clips: Clip[], rows: Row[], from: number, to: number): Clip[] {
 export function lay(grid: Grid, clips: Clip[], m: Moment, t: number): Clip[] {
   const p: Place = { grid, t, end: room(grid, m, t) };
   let out = clear(clips, ['flash', 'fx'], p.t, p.end);
-  for (const c of m.make(p)) if (c.end - c.t > 0.02 && c.t < p.end - 0.02) out = put(out, { ...c, id: nextId(out) });
+  // Numbers of clips that are gone are not used again, so that everybody can tell the new ones.
+  const first = nextId(clips);
+  for (const c of m.make(p)) if (c.end - c.t > 0.02 && c.t < p.end - 0.02) out = put(out, { ...c, id: Math.max(first, nextId(out)) });
   for (const c of clips) if (c.what === WORDS && c.end > p.t && c.t < p.end) out = put(out, c);
   return out;
 }

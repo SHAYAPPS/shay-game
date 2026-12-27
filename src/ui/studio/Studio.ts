@@ -80,6 +80,9 @@ export class Studio implements Frame {
     }
     this.shut();
     this.wantsRoom = name;
+    // Whoever presses something has to see it: calm pictures of the whole stage, none of the crowd.
+    show.director.facing = true;
+    show.director.playing = name === 'hand';
     show.stay(name === 'plan');
     show.handsOn(true, false);
     // What already plays goes on playing; anything else is put on stage and waits.
@@ -106,6 +109,7 @@ export class Studio implements Frame {
     show.handsOn(false);
     show.rehearse = false;
     show.stage(null);
+    show.director.facing = show.director.playing = false;
     show.director.lift = 0;
     show.director.wide = 1;
     show.restore();

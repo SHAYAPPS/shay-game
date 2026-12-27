@@ -95,6 +95,8 @@ ok('it is still the same song', (await app(() => window.headliner.track.id)) ===
 // ---------------------------------------------------------------- by hand
 await app(() => window.studio.go('hand'));
 await until('the other room', () => window.studio.name === 'hand');
+await app(() => window.headliner.director.setMode('auto', window.headliner.world.cam));
+await until('the cameras keep the stage in view', () => { const s = window.headliner; return s.director.playing && s.world.site.camera.play.includes(s.director.shot); });
 await until('nothing comes on by itself', () => window.headliner.world.runner.cue?.look.name === 'Only screens' && window.headliner.world.fx.auto === false);
 await app(async () => { const h = window.headliner.hand; const item = (row, what) => ({ row, what, shelf: '', bars: 8 }); h.put(item('look', 'Anthem')); h.put(item('tint', 'Acid')); h.put(item('flash', 'grid')); });
 await until('what is pressed comes on', () => { const r = window.headliner.world.runner; return r.cue?.look.name === 'Anthem' && r.pal.name === 'Acid' && r.lasers.some((l) => l.kind === 'grid' && l.lv > 0.3); });
@@ -119,7 +121,7 @@ await app(() => window.headliner.hand.setAlone(false));
 await app(() => window.headliner.hand.clear());
 await until('without hands the plan underneath runs', () => window.headliner.world.runner.cue === window.headliner.plan.cues.find((c) => window.headliner.sig.t >= c.t && window.headliner.sig.t < c.end));
 await app(() => window.studio.go(null));
-ok('and hands are off again', await app(() => window.headliner.over.hand === null && window.headliner.world.fx.auto === true));
+ok('and hands are off again', await app(() => window.headliner.over.hand === null && window.headliner.world.fx.auto === true && !window.headliner.director.playing && !window.headliner.director.facing));
 
 // ---------------------------------------------------------------- opening it from anywhere
 await app(() => { window.headliner.set('repeat', 'off'); window.entered = []; const r = window.studio.rooms.plan; const f = r.enter.bind(r); r.enter = () => (window.entered.push(window.headliner.track.title), f()); });

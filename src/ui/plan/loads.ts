@@ -38,12 +38,14 @@ export function pickLoad(p: Pick, book: Book, tryout: Tryout): Load {
 export function crewLoad(book: Book, tryout: Tryout, start: number, end: number): Load {
   const { grid } = book;
   const list = book.recommended.filter((c) => c.t < end - 0.05 && c.end > start + 0.05 && (alone(c.row) || c.t > start - 0.05)).map((c) => ({ ...c, t: Math.max(start, c.t), end: alone(c.row) ? Math.min(end, c.end) : c.end }));
+  // A song may begin before its first beat. What starts there starts with the scene; everything else keeps its beat.
+  const from = Math.ceil(grid.beat(start) - 0.05);
   const putIn = (clips: Clip[], at: number): Laid => {
-    const by = grid.beat(at) - grid.beat(start);
+    const by = at === start ? 0 : grid.beat(at) - from;
     const fresh: number[] = [];
     let next = clips;
     for (const c of list) {
-      const t = grid.time(grid.beat(c.t) + by);
+      const t = Math.max(at, grid.time(grid.beat(c.t) + by));
       const to = Math.min(grid.map.duration, isBang(grid, c) ? t + c.end - c.t : grid.time(grid.beat(c.end) + by));
       const one = { ...c, id: nextId(next), t, end: to };
       if (to - t < LEAST || twin(next, one)) continue;

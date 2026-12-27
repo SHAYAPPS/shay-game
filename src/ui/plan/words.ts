@@ -45,7 +45,8 @@ export const titleOf = (c: Pick<Clip, 'row' | 'what' | 'text'>) => (c.what === W
 export function barText(grid: Grid, t: number): string {
   const i = grid.bar(t + 0.02);
   if (i < 0) return 'Before bar 1';
-  const beats = Math.round(2 * (grid.beat(t) - grid.beat(grid.barTime(i)))) / 2;
+  // The half beat that has begun; the fifth beat of four is the next bar.
+  const beats = Math.min(grid.map.meter - 0.5, Math.floor(2 * (grid.beat(t) - grid.beat(grid.barTime(i))) + 0.1) / 2);
   return beats > 0 ? `Bar ${i + 1}, beat ${Math.floor(beats) + 1}${beats % 1 ? '½' : ''}` : `Bar ${i + 1}`;
 }
 /** The same with the clock, for something that is being moved. */

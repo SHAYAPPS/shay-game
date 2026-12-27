@@ -1,6 +1,7 @@
 import type { Show } from '../app/Show';
 import type { Settings } from '../app/settings';
 import { h, icon } from './dom';
+import { PALETTES } from '../show/palettes';
 import type { SiteId } from '../venue/site';
 import { showKeys } from './menu';
 import { VENUES } from './venues';
@@ -54,6 +55,9 @@ export class SettingsPanel {
       move();
     });
     this.sync.push(() => (venues.value = show.settings.venue));
+    const colours = h('select', { id: 'set-colours' }, h('option', { value: 'auto' }, 'From each song'), PALETTES.map((p) => h('option', { value: p.name }, p.name)));
+    colours.addEventListener('change', () => show.set('colours', colours.value));
+    this.sync.push(() => (colours.value = show.settings.colours));
     const name = h('input', { type: 'text', id: 'set-name', maxlength: '28', placeholder: 'Headliner', autocomplete: 'off' });
     name.value = s.name;
     name.addEventListener('input', () => show.set('name', name.value));
@@ -79,6 +83,7 @@ export class SettingsPanel {
       row('Steady camera', 'Slower and fewer cuts', flag('calm')),
       h('h4', null, 'Show'),
       row('Venue', 'For the show that runs by itself', venues),
+      row('Colours', 'Of every automatic show', colours),
       row('Pyro', 'Flames, sparks and fireworks', flag('pyro')),
       row('Haze', null, slide('haze', 0.35, 1.8, 0.05)),
       row('Between songs', null, choose('gap', [['cheer', 'Crowd cheers'], ['none', 'Straight on'], ['mix', 'Blend together']])),

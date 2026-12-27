@@ -212,6 +212,8 @@ export interface ShowPlan {
   palettes: Palette[];
   /** For the big screens, when the song peaks. */
   words?: string[];
+  /** Somebody has made this one themselves, colours and all. */
+  own?: boolean;
   /** Strobes, blinders, lasers, white and dark, by hand-made plan. */
   holds?: Hold[];
 }

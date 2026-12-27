@@ -99,6 +99,8 @@ export class LiveShow {
 
   /** Everything at once, for the drop. */
   private hit(ear: LiveEar, sig: Signals, fx: Effects, hard: boolean) {
+    // Somebody has the fire in their own hands.
+    if (!fx.auto) return;
     const p = Math.min(1, 0.72 + this.peaks * 0.05);
     this.lastFx = sig.t;
     if (ear.soft) {
@@ -120,7 +122,7 @@ export class LiveShow {
 
   /** Something on the first beat of a new phrase. */
   private accent(sig: Signals, fx: Effects) {
-    if (sig.t - this.lastFx < 5) return;
+    if (!fx.auto || sig.t - this.lastFx < 5) return;
     this.lastFx = sig.t;
     const r = this.rng;
     const q = r.next();
@@ -135,7 +137,7 @@ export class LiveShow {
 
   /** Between cues: a flame now and then when the build is about to break. */
   private feed(ear: LiveEar, sig: Signals, fx: Effects) {
-    if (this.moment === 'build' && ear.since > sig.spb * 12 && sig.t - this.lastFx > sig.spb * 4 && sig.kick > 0.9) {
+    if (fx.auto && this.moment === 'build' && ear.since > sig.spb * 12 && sig.t - this.lastFx > sig.spb * 4 && sig.kick > 0.9) {
       this.lastFx = sig.t;
       fx.trigger('spark', 'runway', 0.7, sig.spb * 3);
     }

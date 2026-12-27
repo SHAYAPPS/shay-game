@@ -3,6 +3,9 @@ import * as THREE from 'three';
 /** Words for the LED walls, drawn once and then animated by a shader. */
 export const DISPLAY = "'Sofia Sans Extra Condensed Variable', 'Arial Narrow', Impact, sans-serif";
 
+/** Hebrew and Arabic run from right to left, and their full stops and exclamation marks with them. The first letter decides. */
+export const runs = (text: string): 'rtl' | 'ltr' => (/^[^\p{L}]*[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/u.test(text) ? 'rtl' : 'ltr');
+
 const texture = (c: HTMLCanvasElement) => {
   const t = new THREE.CanvasTexture(c);
   t.generateMipmaps = true;
@@ -41,6 +44,7 @@ export class TextLayer {
     g.clearRect(0, 0, c.width, c.height);
     g.textAlign = 'center';
     g.textBaseline = 'alphabetic';
+    g.direction = runs(title);
     g.fillStyle = '#fff';
     const words = title.trim().split(/\s+/).slice(0, 14);
     const maxW = c.width * 0.94;
@@ -68,6 +72,7 @@ export class TextLayer {
       g.font = `600 ${subSize}px ${DISPLAY}`;
       const w = g.measureText(sub).width;
       if (w > maxW) g.font = `600 ${(subSize * maxW) / w}px ${DISPLAY}`;
+      g.direction = runs(sub);
       g.fillText(sub, c.width / 2, y - lh + subSize * 1.5);
     }
     this.tBlock.needsUpdate = true;
@@ -84,6 +89,8 @@ export class TextLayer {
     g.font = `900 270px ${DISPLAY}`;
     g.fillStyle = '#fff';
     g.textBaseline = 'alphabetic';
+    g.textAlign = 'left';
+    g.direction = runs(t);
     const k = c.width / (one * reps);
     g.setTransform(k, 0, 0, 1, 0, 0);
     for (let i = 0; i < reps; i++) g.fillText(t, i * one + 60, 226);

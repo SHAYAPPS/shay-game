@@ -1,7 +1,7 @@
 import type { Show } from '../../app/Show';
 import { itemOf, ITEMS, nameOf, WORDS } from '../../show/catalogue';
 import { clamp } from '../../core/math';
-import { h } from '../dom';
+import { h, icon } from '../dom';
 import { picture } from '../studio/pics';
 import { face } from './pads';
 import { cap, SCREENS_AUTO, SCREENS_PICTURES, SCREENS_WORDS } from './keys';
@@ -19,7 +19,7 @@ export class Walls {
   readonly el = h('div', { class: 'walls', role: 'group', 'aria-label': 'Big screens' }, this.bAuto, this.bPics, this.bWords);
 
   private readonly grid = h('div', { class: 'tiles' });
-  private readonly gallery = h('div', { class: 'hand-pop gallery', popover: 'auto', role: 'dialog', 'aria-label': 'Pictures for the big screens' }, this.grid);
+  private readonly gallery = h('div', { class: 'hand-pop gallery', popover: 'auto', role: 'dialog', 'aria-label': 'Pictures for the big screens' }, h('header', null, h('h3', null, 'Pictures for the big screens'), h('button', { type: 'button', class: 'ic', 'aria-label': 'Close the pictures', onclick: () => this.close() }, icon('close'))), this.grid);
   private readonly input = h('input', { type: 'text', maxlength: '40', autocomplete: 'off', dir: 'auto', 'aria-label': 'Your own words', placeholder: 'Your own words' });
   private readonly writer = h('form', {
     class: 'hand-pop writer', popover: 'auto', 'aria-label': 'Words for the big screens', onsubmit: (e: Event) => {
@@ -87,7 +87,7 @@ export class Walls {
   private fill() {
     for (const i of PICTURES) {
       this.grid.append(h('button', {
-        type: 'button', class: 'tile', 'data-what': i.what, onclick: () => {
+        type: 'button', class: 'tile', 'data-what': i.what, title: i.note, onclick: () => {
           this.play.screen(this.play.wall?.what === i.what ? null : i.what);
           this.close();
         },

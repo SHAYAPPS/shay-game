@@ -219,6 +219,9 @@ async function computer() {
   await tap('Comma');
   same('back to automatic', (await on()).wall, null);
   await tap('Slash');
+  await page.click('.gallery [aria-label="Close the pictures"]');
+  ok('the pictures can be closed without choosing one', await app(() => !document.querySelector('.gallery:popover-open') && window.headliner.hand.names.wall === null));
+  await tap('Slash');
   await keyboard.press('Escape');
   ok('escape closes the pictures, not the desk', await app(() => window.studio.name === 'hand' && !document.querySelector('.gallery:popover-open')));
 

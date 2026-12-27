@@ -52,7 +52,12 @@ export class Board {
   private readonly long = h('div', { class: 'plan-long' });
   private readonly canvas = h('canvas', { class: 'plan-lines', 'aria-hidden': 'true' });
   private readonly line = h('div', { class: 'plan-now', 'aria-hidden': 'true' }, h('i', null));
-  private readonly mark = h('div', { class: 'plan-mark', hidden: true, 'aria-hidden': 'true' }, h('span', null));
+  /** Its text is changed letter by letter: exchanging nodes makes the browser check far more than this one. */
+  private readonly words = document.createTextNode('');
+  private readonly tag = h('span', null, this.words);
+  private readonly mark = h('div', { class: 'plan-mark', hidden: true, 'aria-hidden': 'true' }, this.tag);
+  /** Widths of tags by their number of letters; to measure one in the middle of a frame is slow. */
+  private readonly wide = new Map<number, number>();
   private readonly band = h('div', { class: 'plan-band', hidden: true, 'aria-hidden': 'true' });
   private readonly there = h('button', { type: 'button', class: 'plan-there', hidden: true, 'aria-label': 'Go to where the song is', title: 'Go to where the song is', onclick: () => this.home() }, tool('there', 22));
   private readonly less = h('button', { type: 'button', class: 'ic', 'aria-label': 'See more of the song', title: 'See more of the song (−)', onclick: () => this.zoomBy(1 / 1.7) }, tool('minus', 20));
@@ -425,11 +430,11 @@ export class Board {
     if (t === null) return;
     const x = t * this.pps;
     this.mark.style.transform = `translateX(${Math.round(x)}px)`;
-    const tag = this.mark.firstElementChild as HTMLElement;
-    if (tag.textContent !== text) tag.textContent = text;
+    if (this.words.data !== text) this.words.data = text;
     // The tag stays inside the window.
-    const wide = tag.offsetWidth;
-    tag.style.transform = `translateX(${clamp(-wide / 2, this.x - x + 4, Math.max(this.x - x + 4, this.x + this.w - x - wide - 4))}px)`;
+    let wide = this.wide.get(text.length);
+    if (!wide) this.wide.set(text.length, (wide = this.tag.offsetWidth));
+    this.tag.style.transform = `translateX(${clamp(-wide / 2, this.x - x + 4, Math.max(this.x - x + 4, this.x + this.w - x - wide - 4))}px)`;
   }
   /** The rectangle somebody draws around several clips. */
   frame(x0: number, y0: number, x1: number, y1: number): void;

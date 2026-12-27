@@ -30,8 +30,8 @@ export function hexes(what: string, c?: Clip['c']): [string, string, string] {
 /** The settings of the selected clip, in one slim line. */
 export class Inspector {
   readonly el: HTMLElement;
-  private readonly name = h('b', { dir: 'auto' });
-  private readonly where = h('span', null);
+  private readonly name = document.createTextNode('');
+  private readonly where = document.createTextNode('');
   private readonly fields = h('div', { class: 'fields' });
   private readonly bSwap: HTMLButtonElement;
   private clip: Clip | null = null;
@@ -43,7 +43,7 @@ export class Inspector {
     const act = (name: string, hint: string, pic: Parameters<typeof tool>[0], run: () => void) => h('button', { type: 'button', class: 'soft', 'aria-label': name, title: hint, onclick: run }, tool(pic, 20), h('span', null, name));
     this.bSwap = act('Replace', 'Put something else in its place', 'swap', () => this.others());
     this.el = h('section', { class: 'plan-clip', 'aria-label': 'Selected piece', hidden: true },
-      h('div', { class: 'who' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Done with this piece', title: 'Done with this piece (Esc)', onclick: () => edit.close() }, icon('close', 20)), h('div', null, this.name, this.where)),
+      h('div', { class: 'who' }, h('button', { type: 'button', class: 'ic', 'aria-label': 'Done with this piece', title: 'Done with this piece (Esc)', onclick: () => edit.close() }, icon('close', 20)), h('div', null, h('b', { dir: 'auto' }, this.name), h('span', null, this.where))),
       this.fields,
       h('div', { class: 'doing' }, this.bSwap, act('Duplicate', 'Another one right after it', 'copy', () => edit.duplicate()), act('Delete', 'Take it off (Del)', 'bin', () => edit.remove())),
     );
@@ -57,16 +57,17 @@ export class Inspector {
 
   /** Show these clips; none hides it. */
   show(list: Clip[], grid: Grid) {
-    this.el.hidden = !list.length;
+    if (this.el.hidden === list.length > 0) this.el.hidden = !list.length;
     if (!list.length) {
       this.clip = null;
       this.sort = '';
       return;
     }
     const one = list.length === 1 ? list[0] : null;
-    this.name.textContent = one ? titleOf(one) : `${list.length} pieces`;
-    this.where.textContent = spanText(grid, { t: Math.min(...list.map((c) => c.t)), end: Math.max(...list.map((c) => c.end)) });
-    this.bSwap.hidden = !one;
+    const put = (node: Text, text: string) => node.data !== text && (node.data = text);
+    put(this.name, one ? titleOf(one) : `${list.length} pieces`);
+    put(this.where, spanText(grid, { t: Math.min(...list.map((c) => c.t)), end: Math.max(...list.map((c) => c.end)) }));
+    if (this.bSwap.hidden === !!one) this.bSwap.hidden = !one;
     const was = this.clip;
     this.clip = one;
     // The fields stay the same ones for as long as the same kind of thing is selected.
@@ -128,7 +129,9 @@ export class Inspector {
       range.addEventListener('input', () => (paint(), edit.change({ power: Number(range.value) }, false)));
       range.addEventListener('change', () => edit.change({ power: Number(range.value) }, true));
       this.fresh.push((q) => {
-        range.value = String(q.power ?? 1);
+        const v = String(q.power ?? 1);
+        if (said.textContent && range.value === v) return;
+        range.value = v;
         paint();
       });
       out.push(h('label', { class: 'field' }, h('span', null, c.row === 'look' ? 'How much' : 'How strong'), range, said));
@@ -148,8 +151,11 @@ export class Inspector {
       to.focus();
       to.click();
     });
+    let last = '';
     this.fresh.push((c) => {
       const v = now(c);
+      if (v === last) return;
+      last = v;
       for (const b of all) {
         b.setAttribute('aria-checked', String(b.dataset.v === v));
         b.tabIndex = b.dataset.v === v ? 0 : -1;

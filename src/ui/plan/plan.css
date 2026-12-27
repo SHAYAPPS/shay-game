@@ -105,6 +105,8 @@ body:not(.plan-carrying, .plan-moving, .plan-pulling) .piece { transition: top 0
 
 /* ------------------------------------------------------------ how to begin */
 .plan-offer { position: absolute; inset: var(--ruler) 0 0 var(--names); display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 340px); align-content: center; justify-content: center; gap: 14px; padding: 10px 18px; background: rgb(15 14 14 / 0.62); z-index: 9; }
+/* Whoever starts by dragging a card has decided already. */
+body.plan-carrying .plan-offer { opacity: 0; }
 .start { min-width: 0; padding: 15px 20px 16px; border-radius: 6px; background: rgb(58 55 52 / 0.97); text-align: left; box-shadow: 0 10px 34px rgb(0 0 0 / 0.55); transition: background 0.15s, transform 0.1s; }
 .start b { display: block; font: 800 27px/1 var(--display); }
 .start span { display: block; margin-top: 6px; font-size: 15px; line-height: 1.3; color: var(--ink2); }
@@ -149,7 +151,7 @@ body:not(.plan-carrying, .plan-moving, .plan-pulling) .piece { transition: top 0
 /* Its settings slide out of the upper edge of the panel, right under the stage they change. */
 .plan-clip { position: absolute; left: 0; right: 0; bottom: calc(100% + var(--head)); height: 50px; display: flex; align-items: center; gap: 24px; padding: 0 var(--edge); background: rgb(23 22 21 / 0.94); box-shadow: 0 -1px 0 rgb(246 244 239 / 0.14); overflow-x: auto; scrollbar-width: none; animation: slide-out 0.18s cubic-bezier(0.2, 0.8, 0.3, 1); }
 @keyframes slide-out { from { transform: translateY(60%); opacity: 0; } }
-body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--studio, 400px) + 62px); }
+body.plan-chosen #ui .toasts { bottom: calc(var(--studio, 400px) + 62px); }
 .plan-clip .who { flex: none; display: flex; align-items: center; margin-left: -12px; max-width: 34%; }
 .plan-clip .who .ic { width: 38px; height: 38px; }
 .plan-clip .who > div { min-width: 0; display: flex; align-items: baseline; gap: 9px; white-space: nowrap; }
@@ -270,7 +272,7 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .crew > div { padding: 6px 11px; }
   .crew b { font-size: 22px; }
   .crew p { margin-top: 2px; font-size: 13.5px; line-height: 1.22; }
-  #studio:has(.plan) #studio-camera { display: none; }
+  body.plan-open #studio-camera { display: none; }
   .plan-offer { grid-auto-flow: row; grid-auto-columns: minmax(0, 1fr); }
 }
 @media (max-width: 599px) and (max-aspect-ratio: 1/1) and (max-height: 720px) {
@@ -288,7 +290,7 @@ body.plan-pulling, body.plan-pulling * { cursor: ew-resize !important; }
   .start { padding: 11px 14px 12px; }
   .start b { font-size: 21px; }
   .start span { margin-top: 3px; font-size: 13.5px; }
-  body.in-studio:has(.plan-clip:not([hidden])) #ui .toasts { bottom: calc(var(--studio, 400px) + 14px); }
+  body.plan-chosen #ui .toasts { bottom: calc(var(--studio, 400px) + 14px); }
   .plan-clip { position: relative; inset: auto; grid-area: shelf; z-index: 4; height: auto; flex-wrap: wrap; align-content: flex-start; gap: 4px 14px; padding: 4px 12px 8px; background: var(--pane); overflow: hidden auto; animation: none; }
   .plan-clip .who { flex: 1 1 auto; max-width: none; min-width: 0; }
   .plan-clip .who .ic { width: 44px; height: 38px; }

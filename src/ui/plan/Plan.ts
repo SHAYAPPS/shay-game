@@ -140,6 +140,8 @@ export class Plan implements Room {
   }
   enter() {
     const { show } = this.frame;
+    // Asking for these with :has() would make the browser look at the whole page again whenever a piece moves.
+    document.body.classList.add('plan-open');
     this.measure();
     if (!this.book || this.book.id !== show.track!.id || this.book.map !== show.map) this.book = new Book(show, () => this.draw());
     const { book } = this;
@@ -160,6 +162,7 @@ export class Plan implements Room {
     this.letGo();
     this.pick([]);
     this.book?.close();
+    document.body.classList.remove('plan-open', 'plan-chosen');
   }
   letGo() {
     this.hands.cancel();
@@ -203,7 +206,10 @@ export class Plan implements Room {
     this.board.render(this.picked);
     if (!this.hands.busy && !this.carry.busy) this.board.sort();
     this.clip.show(book.clips.filter((c) => this.picked.has(c.id)), book.grid);
-    this.body.classList.toggle('chosen', this.picked.size > 0);
+    document.body.classList.toggle('plan-chosen', this.picked.size > 0);
+    this.over.set(book.map, this.frame.show.plan, book.clips);
+    // The rest does not change while something is in the hand.
+    if (this.hands.busy || this.carry.busy) return;
     this.offer.hidden = book.begun;
     this.bUndo.disabled = !book.canUndo;
     this.bRedo.disabled = !book.canRedo;
@@ -212,7 +218,6 @@ export class Plan implements Room {
     this.bAll.hidden = !n;
     if (n) this.bAll.replaceChildren(`Use all ${n}`, h('span', { class: 'ideas' }, n === 1 ? ' idea' : ' ideas'));
     this.note.hidden = !book.off;
-    this.over.set(book.map, this.frame.show.plan, book.clips);
   }
   /** Tell what has happened to many things at once, for as long as it can be undone in one step. */
   private tell(text: string) {

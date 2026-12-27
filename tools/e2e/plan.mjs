@@ -214,6 +214,7 @@ async function crew() {
   await click('#word-plan');
   const { plan, at, card, piece, tab, drag, view } = await planning(it);
   /** To a bar, and wait until the view has come to rest there. */
+  ok('the camera belongs to the header here', await app(() => document.getElementById('studio-camera').offsetWidth > 0));
   const go = async (bar) => {
     await app((b) => window.headliner.seek(window.t.time(b)), bar);
     await pause(60);
@@ -372,6 +373,7 @@ async function phone() {
 
   await page.tap('.start:not(.main)');
   await until('starting empty by touch', () => document.querySelector('.plan-offer').hidden);
+  ok('the camera has moved into the menu', await app(() => document.getElementById('studio-camera').offsetWidth === 0));
   ok('the panel leaves the larger part of an upright phone to the stage', await app(() => document.getElementById('studio').offsetHeight / innerHeight <= 0.605 && document.documentElement.scrollWidth <= innerWidth));
   await app(() => { window.headliner.seek(window.t.time(41)); });
   await until('the view goes along when the song jumps', () => { const b = window.studio.room.board; const x = window.t.x(41); return x > b.scroll.getBoundingClientRect().left && x < innerWidth; });

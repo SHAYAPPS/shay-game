@@ -116,6 +116,20 @@ await app(() => window.headliner.hand.clear());
 await until('without hands the plan underneath runs', () => window.headliner.world.runner.cue === window.headliner.plan.cues.find((c) => window.headliner.sig.t >= c.t && window.headliner.sig.t < c.end));
 await app(() => window.studio.go(null));
 ok('and hands are off again', await app(() => window.headliner.over.hand === null && window.headliner.world.fx.auto === true));
+
+// ---------------------------------------------------------------- opening it from anywhere
+await app(() => { window.headliner.set('repeat', 'off'); window.entered = []; const r = window.studio.rooms.plan; const f = r.enter.bind(r); r.enter = () => (window.entered.push(window.headliner.track.title), f()); });
+await app(() => window.studio.open('plan', window.headliner.library.tracks.get('demo-neon-avenue')));
+await until('another song comes on stage and waits', () => window.studio.name === 'plan' && window.headliner.track.id === 'demo-neon-avenue' && window.headliner.phase === 'paused' && window.headliner.map !== null);
+same('the room never sees the old one', await app(() => window.entered), ['Neon Avenue']);
+await app(() => window.studio.go(null));
+await app(() => window.headliner.leave(0));
+await until('nothing is on stage', () => window.headliner.phase === 'idle' && window.headliner.map === null);
+await app(() => window.studio.open('plan'));
+await until('planning works then as well', () => window.studio.on && window.studio.name === 'plan' && window.headliner.phase === 'paused' && window.headliner.map !== null);
+await app(() => { const s = window.studio; s.open('plan', window.headliner.library.tracks.get('demo-breaker')); s.go(null); });
+await pause(1500);
+ok('going away while a song is on its way stays away', await app(() => !window.studio.on && !document.body.classList.contains('in-studio')));
 await it.browser.close();
 
 // ---------------------------------------------------------------- another device

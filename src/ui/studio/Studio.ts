@@ -28,6 +28,9 @@ export class Studio implements Frame {
   /** The song the room was entered with. */
   private song: Track | null = null;
   private wantsRoom: RoomName | null = null;
+  /** The song somebody wants to work on is still on its way to the stage. */
+  private coming = false;
+  private turn = 0;
 
   constructor(readonly show: Show, readonly ui: Interface) {
     this.el.append(
@@ -77,16 +80,22 @@ export class Studio implements Frame {
     this.wantsRoom = name;
     show.stay(name === 'plan');
     show.handsOn(true, false);
-    this.render();
     // What already plays goes on playing; anything else is put on stage and waits.
+    const turn = ++this.turn;
     const here = live || (track!.id === show.track?.id && ['playing', 'paused', 'loading'].includes(show.phase));
+    this.coming = !here;
+    this.render();
     if (!here) await show.stand(track!.id);
+    if (turn !== this.turn) return;
+    this.coming = false;
     this.settle();
   }
   go(to: RoomName | null) {
     if (to) return void this.open(to);
     if (!this.on) return;
     const { show, ui } = this;
+    this.turn++;
+    this.coming = false;
     this.shut();
     this.wantsRoom = null;
     this.el.hidden = true;
@@ -114,7 +123,7 @@ export class Studio implements Frame {
     const name = this.wantsRoom;
     if (!name || !this.on) return;
     const busy = show.phase === 'loading' || show.phase === 'between';
-    if (busy) return this.wait();
+    if (busy || this.coming) return this.wait();
     if (name === 'plan' && !show.map) {
       this.ui.toast(show.track && show.duration > 15 * 60 ? 'Only songs of up to fifteen minutes can be planned.' : 'This song is not on stage yet. Try again in a moment.');
       return this.go(null);

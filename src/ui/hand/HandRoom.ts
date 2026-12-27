@@ -269,9 +269,9 @@ export class HandRoom implements Room {
     // While the command key is held, a Mac does not tell when other keys are let go.
     if (e.key === 'Meta') this.play.letGo();
     if (e.ctrlKey || e.metaKey || e.altKey) return false;
-    const t = e.target as HTMLElement;
+    const t = e.target instanceof Element ? e.target : document.body;
     if (this.fader.el.contains(t) && this.fader.key(code)) return true;
-    const focused = code === 'Enter' || code === 'Space' ? this.padOf.get(t.closest?.('.hk') ?? this.body) : undefined;
+    const focused = code === 'Enter' || code === 'Space' ? this.padOf.get(t.closest('.hk') ?? this.body) : undefined;
     const pad = focused ?? this.byKey.get(code);
     if (pad) {
       if (!e.repeat && !pad.el.disabled) this.play.press(pad.item, code, pad.flash, e.timeStamp);
